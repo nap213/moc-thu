@@ -307,7 +307,13 @@
     .reader-view[data-theme=dark] .ab-ctrls .ab-play{color:#fff}
     .reader-view[data-theme=dark] .ab-ctrls select,.reader-view[data-theme=dark] .ab-admin select{color:#e2e7dd;background:#252e2e}
     @media(max-width:760px){.ab-panel{padding:13px 12px;margin-top:14px}.ab-ctrls{gap:7px}.ab-ctrls button{min-width:42px}.ab-title{font-size:13px}}
-  </style>
+  
+.ra-word{cursor:pointer;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.ra-word.ra-mark{background:rgba(218,164,40,.37);border-radius:2px;box-shadow:0 0 0 1px rgba(218,164,40,.12)}
+[data-theme="dark"] .ra-word.ra-mark{background:rgba(221,174,55,.42);color:inherit}
+#raControls[hidden],#raStop[hidden],#raProgress[hidden]{display:none!important}
+#raProgress{width:100%}
+</style>
 </head>
 <body>
   <header class="site-header" id="siteHeader">
@@ -376,12 +382,19 @@
       <button id="abForward" type="button" aria-label="Tua 15 giây">15 ↷</button>
       <label>Tốc độ <select id="abRate"><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select></label>
     </div>
+    <div id="raControls" class="ab-admin-actions" hidden><label><input id="raEnabled" type="checkbox"> Đọc đồng bộ (Read Along)</label><label><input id="raFollow" type="checkbox"> Tự lật trang</label><label>Highlight <select id="raMode"><option value="word">Từng chữ</option><option value="sentence">Theo câu</option></select></label></div>
+    <p id="raReadStatus" class="ab-notice" role="status"></p>
   </div>
   <details id="abAdmin" class="ab-admin" hidden>
     <summary>⚙ Quản lý audio (chỉ Admin)</summary>
     <p>Chọn một trong hai cách: tải file MP3/WAV lên, hoặc để Gemini tạo từng đoạn cho <b>toàn bộ sách</b> và lưu từng đoạn lên Vercel Blob.</p>
     <div class="ab-admin-actions"><input id="abFile" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" aria-label="Chọn MP3 hoặc WAV" /><button id="abUpload" type="button">↑ Tải audio lên</button><button id="abCancelUpload" type="button" hidden>Hủy upload</button></div>
     <p class="ab-notice">MP3/WAV tối đa 1 GB (1.000 MB). Vẫn phụ thuộc dung lượng và hạn mức Vercel Blob.</p>
+    <details class="ab-admin" id="raAdmin"><summary>Đọc đồng bộ audio — thử nghiệm</summary>
+      <p class="ab-notice">Whisper Small chạy trên máy admin. Lần đầu tải model khoảng 250 MB. Nhận diện tối đa 300 MB / 4 giờ; nên dùng Chrome/Edge desktop, giữ tab mở. File lớn vẫn upload và phát bình thường.</p>
+      <div class="ab-admin-actions"><label><input type="checkbox" id="raAuto"> Nhận diện sau khi upload</label><label>Thiết bị <select id="raDevice"><option value="wasm">CPU (ổn định hơn)</option><option value="webgpu">GPU (thử nghiệm)</option></select></label><button type="button" id="raAnalyze" disabled>Nhận diện audio hiện tại</button><button type="button" id="raStop" hidden>Dừng nhận diện</button></div>
+      <progress id="raProgress" max="100" value="0" hidden></progress><p id="raAdminStatus" class="ab-notice" role="status">Chưa bắt đầu. Có thể thử một sách ngắn trước.</p>
+    </details>
     <progress id="abUploadProgress" max="100" value="0" hidden></progress>
     <p id="abUploadStats" class="ab-notice" role="status" hidden></p>
     <div class="ab-admin-actions"><button id="abOldUploads" type="button">Dọn audio cũ trong Blob</button><button id="abOldMore" type="button" hidden>Xem thêm</button></div>
@@ -851,6 +864,7 @@
     const disabledPrev=state.pageIndex<=0, disabledNext=state.pageIndex+step()>=state.pages.length;
     ['#prevSide','#prevPage'].forEach(x=>$(x).disabled=disabledPrev);
     ['#nextSide','#nextPage'].forEach(x=>$(x).disabled=disabledNext);
+    raRender();
   }
   function repaginate(restore) {
     if(tts.active) ttsStop('Bố cục trang thay đổi. Bấm Nghe để đọc lại từ trang đang mở.');
@@ -1107,9 +1121,11 @@ async function abGet(url,opt={}){
 const abPost=(action,extra={})=>abGet('/api/audio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,bookId:ab.bookId,...extra})});
 function refreshAudiobookAdmin(){
   $('#abAdmin').hidden=!state.admin || $('#readerView').hidden;
-  if(!state.admin)$('#abAdmin').open=false;
+  if(!state.admin){$('#abAdmin').open=false; if(ra.job)ra.job.controller.abort();}
+  $('#raAnalyze').disabled=!state.admin||ab.mode!=='uploaded'||ab.status!=='ready'||!!ra.job||!!ab.uploadJob||ab.generating||ab.cleanupBusy;
 }
 function stopAudiobookForNavigation(){
+  raReset();
   if(ab.uploadJob && !ab.uploadJob.committing)ab.uploadJob.controller.abort();
   $('#abOldList').replaceChildren();$('#abOldStatus').hidden=true;$('#abOldMore').hidden=true;ab.oldCursor=null;
   if(ab.bookId) saveAudioPosition(true);
@@ -1130,6 +1146,7 @@ function paintAudiobook(data){
   const progress=$('#abProgress');progress.hidden=!(data.status==='generating');progress.max=data.totalParts||1;progress.value=ab.parts.length;
   if(data.status==='generating')$('#abAdminStatus').textContent=`Đã lưu ${ab.parts.length}/${data.totalParts} đoạn trên server. Bấm Tạo giọng để tiếp tục.`;
   refreshAudiobookAdmin();
+  raLoad();
 }
 async function loadAudiobook(bookId){
   const revision=++ab.revision; ab.bookId=bookId;ab.part=0;ab.pendingSecond=0;ab.parts=[];
@@ -1212,7 +1229,8 @@ async function abRefresh(){
 const AUDIO_UPLOAD_LIMIT=1_000_000_000;
 const uploadMB=n=>(Math.max(0,n)/1_000_000).toLocaleString('vi-VN',{maximumFractionDigits:1})+' MB';
 function syncAudioControls(){
-  const busy=Boolean(ab.uploadJob||ab.generating||ab.cleanupBusy);
+  const busy=Boolean(ab.uploadJob||ab.generating||ab.cleanupBusy||ra.job);
+  $('#raAnalyze').disabled=busy||!state.admin||ab.mode!=='uploaded'||ab.status!=='ready';
   for(const id of ['abUpload','abFile','abGenerate','abOldUploads','abOldMore'])$('#'+id).disabled=busy;
   $('#abCancelUpload').hidden=!ab.uploadJob||ab.uploadJob.committing;
   $('#abCancelUpload').disabled=Boolean(ab.uploadJob?.controller.signal.aborted);
@@ -1229,7 +1247,7 @@ $('#abCancelUpload').addEventListener('click',()=>{
   if(ab.revision===job.revision)$('#abAdminStatus').textContent='Đang hủy upload...';
 });
 $('#abUpload').addEventListener('click',async()=>{
-  if(!state.admin || !ab.bookId||ab.uploadJob||ab.generating||ab.cleanupBusy)return;
+  if(!state.admin || !ab.bookId||ab.uploadJob||ab.generating||ab.cleanupBusy||ra.job)return;
   const file=$('#abFile').files?.[0];
   if(!file){$('#abAdminStatus').textContent='Hãy chọn file MP3 hoặc WAV trước.';return;}
   if(!/\.(mp3|wav)$/i.test(file.name)||file.size<=0||file.size>AUDIO_UPLOAD_LIMIT){$('#abAdminStatus').textContent='Chỉ nhận MP3/WAV không rỗng, tối đa 1 GB (1.000 MB).';return;}
@@ -1240,7 +1258,7 @@ $('#abUpload').addEventListener('click',async()=>{
   const status=t=>{if(visible())$('#abAdminStatus').textContent=t;};
   const progress=$('#abUploadProgress'),stats=$('#abUploadStats');progress.value=0;progress.hidden=false;stats.hidden=false;stats.textContent='0 MB / '+uploadMB(file.size)+' · Đang chuẩn bị';
   status('Đang tải file trực tiếp lên Vercel Blob... Giữ tab mở.');
-  let completedFile=null,started=performance.now(),largest=0;
+  let completedFile=null,started=performance.now(),largest=0,autoAnalyze=false;
   try{
     const {uploadAudioToBlob}=await import('/audio-upload-client.js');
     completedFile=await uploadAudioToBlob(job.bookId,file,{signal:job.controller.signal,onProgress:evt=>{
@@ -1256,13 +1274,14 @@ $('#abUpload').addEventListener('click',async()=>{
     status('Upload xong, đang xác nhận với máy chủ...');
     await abPost('confirmUpload',{bookId:job.bookId,url:completedFile.url});
     status('Upload thành công! Audio mới đã được lưu. Có thể dọn file cũ trong Blob.');
-    if(visible()){stats.textContent='100% · '+uploadMB(file.size)+' · Hoàn tất';$('#abFile').value='';try{await abRefresh();}catch(e){status('Đã lưu audio. Tải lại trang để cập nhật trình phát.');}}
+    if(visible()){stats.textContent='100% · '+uploadMB(file.size)+' · Hoàn tất';$('#abFile').value='';try{await abRefresh();autoAnalyze=$('#raAuto').checked&&ab.parts[0]?.url===completedFile.url;}catch(e){status('Đã lưu audio. Tải lại trang để cập nhật trình phát.');}}
   }catch(e){
     if(job.controller.signal.aborted&&!job.committing)status('Đã hủy upload. Audio cũ vẫn được giữ; file đã tải xong nhưng chưa xác nhận có thể xuất hiện trong mục dọn audio cũ sau 15 phút.');
     else status((completedFile?'File đã lên Blob nhưng chưa xác nhận được. Tải lại trang để kiểm tra trước khi upload lại. ':'Upload thất bại: ')+readableUploadError(e));
   }finally{
     ab.uploadJob=null;syncAudioControls();
     if(visible()&&!job.committing){progress.hidden=true;stats.hidden=true;}
+    if(visible()&&autoAnalyze)raStart(file);
   }
 });
 async function loadOldUploads(append=false){
@@ -1315,6 +1334,98 @@ $('#abGenerate').addEventListener('click',async()=>{
   finally{ab.generating=false;$('#abStopGenerate').hidden=true;syncAudioControls();}
 });
 $('#abStopGenerate').addEventListener('click',()=>{ab.stop=true;$('#abStopGenerate').disabled=true;});
+
+// ======= Read Along (experimental, uploaded single audio only) =======
+const ra={core:null,rows:[],offsets:[],job:null,seq:0,manifest:null,marked:[],last:-2,frame:0};
+const raKey='mocthu-readalong-enabled-v1',raFollowKey='mocthu-readalong-follow-v1';
+$('#raEnabled').checked=localStorage.getItem(raKey)==='1';$('#raFollow').checked=localStorage.getItem(raFollowKey)!=='0';$('#raAuto').checked=localStorage.getItem('mocthu-readalong-auto-v1')==='1';$('#raMode').value=localStorage.getItem('mocthu-readalong-mode-v1')==='sentence'?'sentence':'word';
+$('#raAuto').addEventListener('change',()=>localStorage.setItem('mocthu-readalong-auto-v1',$('#raAuto').checked?'1':'0'));
+const raGet=(id,extra='')=>abGet('/api/readalong?bookId='+encodeURIComponent(id)+extra);
+const raPost=(id,action,data)=>abGet('/api/readalong',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bookId:id,action,...data})});
+function raClearMark(){for(const el of ra.marked)el.classList.remove('ra-mark');ra.marked=[];ra.last=-2;}
+function raReset(){ra.seq++;ra.rows=[];ra.manifest=null;ra.offsets=[];ra.pagesRef=null;raClearMark();$('#raControls').hidden=true;$('#raReadStatus').textContent='';if(ra.job)ra.job.controller.abort();}
+function raActive(){return !!(ra.rows.length&&ra.core&&$('#raEnabled').checked&&ab.mode==='uploaded'&&ab.bookId===state.currentId&&abAudio.src===ab.parts[0]?.url);}
+function raRender(){
+  raClearMark();if(!raActive())return;
+  if(ra.pagesRef!==state.pages){ra.offsets=ra.core.pageOffsets(state.pages);ra.pagesRef=state.pages;}
+  for(const [side,idx] of [['left',state.pageIndex],['right',state.pageIndex+1]]){
+    const page=ra.offsets[idx];if(!page)continue;
+    let offset=page.start;const root=$('#'+side+'Paper .paper-text');
+    for(const p of root.querySelectorAll('p')){
+      const text=p.textContent,frag=document.createDocumentFragment();
+      for(const token of text.match(/\s+|\S+/gu)||[]){if(/^\s+$/u.test(token))frag.append(document.createTextNode(token));else{const el=document.createElement('span');el.className='ra-word';el.dataset.raIndex=String(offset++);el.textContent=token;frag.append(el);}}
+      p.replaceChildren(frag);
+    }
+  }
+  raTick(false);
+}
+function raTick(follow=true){
+  if(!raActive()||state.flipping)return;
+  const idx=ra.core.activeRow(ra.rows,abAudio.currentTime*1000);
+  if(idx<0){if(ra.marked.length)raClearMark();return;}
+  const row=ra.rows[idx],target=ra.core.pageAt(ra.offsets,row[0]);
+  if(target<0)return;
+  if(follow&&$('#raFollow').checked&&!abAudio.paused&&!document.hidden&&(target<state.pageIndex||target>=state.pageIndex+step())){
+    const dest=normalizeIndex(target);if(Math.abs(dest-state.pageIndex)===step()){turn(dest>state.pageIndex?1:-1,{auto:true});return;}
+    state.pageIndex=dest;renderSpread();rememberProgress();return;
+  }
+  if(ra.last===idx)return;raClearMark();ra.last=idx;
+  const el=document.querySelector(`.ra-word[data-ra-index="${row[0]}"]`);if(!el)return;
+  let selected=[el];
+  if($('#raMode').value==='sentence'){
+    // Only a sentence fragment on the currently visible page; exact word timing remains the basis.
+    const spans=Array.from(el.parentElement.querySelectorAll('.ra-word')),at=spans.indexOf(el);let l=at,r=at;
+    while(l>0&&!/[.!?…][»”"']?$/u.test(spans[l-1].textContent))l--;
+    while(r<spans.length-1&&!/[.!?…][»”"']?$/u.test(spans[r].textContent))r++;
+    selected=spans.slice(l,r+1);
+  }else{
+    // ASR may give a measured shared interval to a multi-syllable Vietnamese word.
+    let k=idx-1;while(k>=0&&ra.rows[k][1]===row[1]&&ra.rows[k][2]===row[2]){const s=document.querySelector(`.ra-word[data-ra-index="${ra.rows[k][0]}"]`);if(s)selected.push(s);k--;}
+  }
+  selected.forEach(e=>e.classList.add('ra-mark'));ra.marked=selected;
+}
+function raLoop(){if(ra.frame)return;const tick=()=>{ra.frame=0;if(abAudio.paused||!raActive())return;raTick();ra.frame=requestAnimationFrame(tick);};ra.frame=requestAnimationFrame(tick);}
+for(const ev of ['timeupdate','seeked','pause'])abAudio.addEventListener(ev,()=>raTick());abAudio.addEventListener('loadedmetadata',()=>{if(raActive()&&!state.flipping)renderSpread();});abAudio.addEventListener('play',raLoop);
+$('#raEnabled').addEventListener('change',()=>{localStorage.setItem(raKey,$('#raEnabled').checked?'1':'0');renderSpread();if(raActive()&&!abAudio.paused)raLoop();});
+$('#raFollow').addEventListener('change',()=>{localStorage.setItem(raFollowKey,$('#raFollow').checked?'1':'0');raTick();});
+$('#raMode').addEventListener('change',()=>{localStorage.setItem('mocthu-readalong-mode-v1',$('#raMode').value);raClearMark();raTick(false);});
+$('#bookShell').addEventListener('click',e=>{const word=e.target.closest('.ra-word');if(!word||!raActive()||state.flipping)return;const r=ra.core.rowForToken(ra.rows,Number(word.dataset.raIndex));if(!r||!Number.isFinite(abAudio.duration))return;abAudio.currentTime=Math.min(abAudio.duration,r[1]/1000);saveAudioPosition();raTick(false);});
+async function raLoad(){
+  const seq=++ra.seq,id=ab.bookId,url=ab.parts[0]?.url;ra.rows=[];ra.manifest=null;raClearMark();$('#raControls').hidden=true;
+  $('#raAnalyze').disabled=!state.admin||!id||ab.mode!=='uploaded'||ab.status!=='ready'||!!ra.job;
+  if(!id||ab.mode!=='uploaded'||ab.status!=='ready'||!url){$('#raReadStatus').textContent='';return;}
+  $('#raReadStatus').textContent='Đang kiểm tra dữ liệu đọc đồng bộ...';
+  const current=()=>seq===ra.seq&&id===ab.bookId&&url===ab.parts[0]?.url;
+  try{
+    const [core,local,m]=await Promise.all([import('/readalong-core.js'),import('/readalong-local.js'),raGet(id)]);if(!current())return;ra.core=core;
+    if(m.status!=='ready'){ $('#raReadStatus').textContent=m.status==='stale'?'Audio hoặc nội dung đã thay đổi; cần nhận diện lại.':'Chưa có dữ liệu đọc đồng bộ.';renderSpread();return;}
+    const hash=await local.contentHash(bookById(id)?.content||'');if(!current())return;
+    if(hash!==m.hash||m.audioUrl!==url||m.version!==core.SYNC_VERSION||core.wordsOf(bookById(id)?.content).length!==m.tokenCount)throw Error('Phiên bản sách/audio không khớp.');
+    const rows=[];for(let part=0;part<m.chunkCount;part++){const c=await raGet(id,'&jobId='+encodeURIComponent(m.jobId)+'&part='+part);if(!current())return;if(!core.validRows(c.rows,m.tokenCount,m.durationMs,rows.at(-1)))throw Error('Timestamp không hợp lệ.');rows.push(...c.rows);}
+    if(!current())return;if(rows.length!==m.alignedCount)throw Error('Dữ liệu chưa đầy đủ.');ra.rows=rows;ra.manifest=m;
+    $('#raControls').hidden=false;$('#raReadStatus').textContent=`Đọc đồng bộ thử nghiệm: ${rows.length.toLocaleString('vi-VN')}/${m.tokenCount.toLocaleString('vi-VN')} cụm chữ có timestamp (${Math.round(rows.length/m.tokenCount*100)}%).`;if(!state.flipping)renderSpread();if(raActive()&&!abAudio.paused)raLoop();
+  }catch(e){if(current()){$('#raReadStatus').textContent='Chưa tải được dữ liệu đồng bộ: '+e.message;ra.rows=[];renderSpread();}}
+}
+async function raStart(file=null){
+  if(!state.admin||!ab.bookId||ab.mode!=='uploaded'||ab.status!=='ready'||ra.job||ab.uploadJob||ab.generating||ab.cleanupBusy)return;
+  const id=ab.bookId,url=ab.parts[0]?.url,text=bookById(id)?.content||'',rev=ab.revision;
+  if(!url||!text)return;
+  const controller=new AbortController(),job={controller,id,url,rev};ra.job=job;syncAudioControls();$('#raStop').hidden=false;$('#raProgress').hidden=false;$('#raProgress').value=0;
+  const current=()=>ra.job===job&&ab.bookId===id&&ab.revision===rev&&ab.parts[0]?.url===url;
+  const report=({phase,pct})=>{if(current()){$('#raAdminStatus').textContent=phase;$('#raProgress').value=Math.max(0,Math.min(100,pct||0));}};
+  try{
+    const local=await import('/readalong-local.js');const hash=await local.contentHash(text);
+    const result=await local.analyzeAudio({file,url,hash,text,device:$('#raDevice').value,signal:controller.signal,report});
+    if(!current()||controller.signal.aborted)return;
+    if(result.rows.length<4)throw Error('Không tìm thấy đủ từ khớp. Kiểm tra audio có đúng sách và bắt đầu từ đầu sách không.');
+    const pct=(result.coverage*100).toFixed(1);
+    if(!confirm(`Nhận diện xong: khớp khoảng ${pct}% cụm chữ có thể đối chiếu. Đây không phải độ chính xác tuyệt đối; phần chưa khớp sẽ không highlight. Lưu kết quả này lên web?`)){report({phase:'Chưa lưu lên web. Có thể bấm Nhận diện lại để dùng cache.',pct:100});return;}
+    const saved=await local.saveAlignment(result,{audioUrl:url,hash},controller.signal,(action,data)=>raPost(id,action,data),report);
+    report({phase:`Đã lưu ${saved.alignedCount.toLocaleString('vi-VN')} cụm chữ. Người đọc có thể bật Read Along.`,pct:100});await raLoad();
+  }catch(e){report({phase:controller.signal.aborted?'Đã dừng. Các đoạn đã nhận diện được lưu cục bộ nếu cache khả dụng.':'Nhận diện chưa hoàn tất: '+e.message,pct:0});}
+  finally{if(ra.job===job){ra.job=null;$('#raStop').hidden=true;syncAudioControls();}}
+}
+$('#raAnalyze').addEventListener('click',()=>raStart());$('#raStop').addEventListener('click',()=>ra.job?.controller.abort());
 
   renderLibrary();initializeServerMode();
 })();

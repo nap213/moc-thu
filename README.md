@@ -94,3 +94,6 @@ Xem [HUONG_DAN_DOT.md](HUONG_DAN_DOT.md) để cấu hình tài khoản AI Edito
 - Neon tự tạo bảng nhỏ mocthu_audio_retired_uploads để chặn gắn lại file đã đánh dấu xóa. Không cần sửa env, không ghi đè dữ liệu truyện hoặc bản nháp.
 - Hạn mức lưu trữ Hobby vẫn áp dụng; file trên 512 MB có thể không được cache. Không có API đo quota còn lại chính xác trong ứng dụng này; xem Storage/Usage trên Vercel.
 - Sao lưu thư viện, upload đè source lên GitHub rồi kiểm tra deployment Ready. Thử upload nhỏ trước, tiếp theo file >200 MB. Không xóa file cũ trước khi kiểm tra audio mới phát được.
+
+## 2.3 — Read Along thử nghiệm
+Xem HUONG_DAN_READ_ALONG.md trước khi sử dụng.
