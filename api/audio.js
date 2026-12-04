@@ -1,7 +1,8 @@
-import { put, head } from '@vercel/blob';
+import { put, head, list, del } from '@vercel/blob';
 import crypto from 'node:crypto';
 import { isAdmin, sameOrigin, respond, booksTable } from '../lib/shared.js';
 import { audioSQL, ensureAudioTables, fetchBook, hashBook, splitBook, cleanBookId } from '../lib/audio.js';
+import { MAX_AUDIO_BYTES, AUDIO_TYPES, isUploadedPath, eligibleOldUpload } from '../lib/upload-policy.js';
 const MODEL='gemini-3.8-flash-tts';
 const MAX_DAILY=40; // protective per-project cap; Google imposes its own smaller quotas.
 
@@ -102,15 +103,50 @@ export default async function handler(req,res){
     }
     if(action==='confirmUpload'){
       if(!process.env.BLOB_READ_WRITE_TOKEN)return respond(res,503,{error:'Vercel Blob chưa cấu hình.'});
-      const url=String(data.url||''); if(!url.startsWith('https://')||url.length>2048)return respond(res,400,{error:'URL file sai.'});
+      const url=String(data.url||'');
+      let pathname;
+      try{const u=new URL(url);if(u.protocol!=='https:'||u.search||u.hash||url.length>2048)throw Error();pathname=decodeURIComponent(u.pathname.slice(1));}catch{return respond(res,400,{error:'URL file sai.'});}
+      if(!isUploadedPath(bookId,pathname))return respond(res,403,{error:'Đường dẫn file không hợp lệ.'});
       let blob;
-      try{blob=await head(url);}catch{return respond(res,400,{error:'Không xác nhận được file đã upload lên Blob.'});}
-      if(!blob.pathname.startsWith(`mocthu/audio/${bookId}/`) || !/\.(mp3|wav)$/i.test(blob.pathname))return respond(res,403,{error:'Đường dẫn file không hợp lệ.'});
-      if(!['audio/mpeg','audio/mp3','audio/wav','audio/x-wav'].includes(blob.contentType))return respond(res,400,{error:'Chỉ nhận MP3/WAV.'});
-      await sql`INSERT INTO mocthu_audio_assets(book_id,mode,status,content_hash,total_parts,uploaded_url,uploaded_mime)
-        VALUES(${bookId},'uploaded','ready',${hashBook(book)},1,${blob.url},${blob.contentType})
-        ON CONFLICT(book_id) DO UPDATE SET mode='uploaded',status='ready',content_hash=${hashBook(book)},total_parts=1,uploaded_url=${blob.url},uploaded_mime=${blob.contentType},updated_at=now()`;
+      try{blob=await head(pathname);}catch{return respond(res,400,{error:'Không xác nhận được file đã upload lên Blob.'});}
+      if(blob.url!==url||blob.pathname!==pathname||!AUDIO_TYPES.includes(blob.contentType)||blob.size<=0||blob.size>MAX_AUDIO_BYTES)return respond(res,400,{error:'File không hợp lệ hoặc vượt 1 GB.'});
+      // Serialize activation and retirement for this book. A retired object can never be reattached.
+      const [, rows]=await sql.transaction([
+        sql`SELECT pg_advisory_xact_lock(hashtext(${bookId})::bigint)`,
+        sql`INSERT INTO mocthu_audio_assets(book_id,mode,status,content_hash,total_parts,uploaded_url,uploaded_mime)
+          SELECT ${bookId},'uploaded','ready',${hashBook(book)},1,${blob.url},${blob.contentType}
+          WHERE NOT EXISTS(SELECT 1 FROM mocthu_audio_retired_uploads WHERE pathname=${pathname})
+          ON CONFLICT(book_id) DO UPDATE SET mode='uploaded',status='ready',content_hash=${hashBook(book)},total_parts=1,uploaded_url=${blob.url},uploaded_mime=${blob.contentType},updated_at=now()
+          RETURNING book_id`
+      ]);
+      if(!rows.length)return respond(res,409,{error:'File đã được đánh dấu xóa. Hãy upload lại.'});
       return respond(res,200,await currentAudio(sql,bookId,book));
+    }
+    if(action==='listOldUploads'){
+      if(!process.env.BLOB_READ_WRITE_TOKEN)return respond(res,503,{error:'Vercel Blob chưa cấu hình.'});
+      const cursor=typeof data.cursor==='string'&&data.cursor.length<4096?data.cursor:undefined;
+      const page=await list({prefix:`mocthu/audio/${bookId}/user-`,limit:100,...(cursor?{cursor}:{})});
+      const refs=await sql`SELECT uploaded_url AS url FROM mocthu_audio_assets WHERE uploaded_url IS NOT NULL UNION SELECT url FROM mocthu_audio_clips`;
+      const active=new Set(refs.map(r=>r.url));
+      return respond(res,200,{files:page.blobs.filter(b=>eligibleOldUpload(bookId,b,active)).map(b=>({pathname:b.pathname,size:b.size,uploadedAt:b.uploadedAt})),cursor:page.hasMore?page.cursor:null});
+    }
+    if(action==='deleteOldUpload'){
+      if(!process.env.BLOB_READ_WRITE_TOKEN)return respond(res,503,{error:'Vercel Blob chưa cấu hình.'});
+      const pathname=data.pathname;
+      if(!isUploadedPath(bookId,pathname))return respond(res,403,{error:'Chỉ xóa file upload cũ của đúng sách này.'});
+      let blob;try{blob=await head(pathname);}catch{return respond(res,400,{error:'Không tìm thấy hoặc không đọc được file Blob.'});}
+      if(blob.pathname!==pathname||!eligibleOldUpload(bookId,blob,new Set()))return respond(res,409,{error:'File mới upload chưa đủ 15 phút hoặc không hợp lệ.'});
+      // Lock, recheck references, and tombstone before deletion. Failed deletion can be retried.
+      const [, rows]=await sql.transaction([
+        sql`SELECT pg_advisory_xact_lock(hashtext(${bookId})::bigint)`,
+        sql`INSERT INTO mocthu_audio_retired_uploads(pathname) SELECT ${pathname}
+          WHERE NOT EXISTS(SELECT 1 FROM mocthu_audio_assets WHERE uploaded_url=${blob.url})
+          AND NOT EXISTS(SELECT 1 FROM mocthu_audio_clips WHERE url=${blob.url})
+          ON CONFLICT(pathname) DO UPDATE SET retired_at=mocthu_audio_retired_uploads.retired_at RETURNING pathname`
+      ]);
+      if(!rows.length)return respond(res,409,{error:'File đang được sử dụng; không xóa.'});
+      try{await del(pathname);}catch(e){console.error('Blob cleanup failed',e);return respond(res,502,{error:'Chưa xóa được file trong Blob. Có thể thử lại; audio đang dùng không bị thay đổi.'});}
+      return respond(res,200,{deleted:true});
     }
     if(action==='remove'){
       await sql`DELETE FROM mocthu_audio_assets WHERE book_id=${bookId}`;

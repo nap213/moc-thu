@@ -1,6 +1,7 @@
 import { handleUpload } from '@vercel/blob/client';
 import { isAdmin, sameOrigin, respond, booksTable } from '../lib/shared.js';
-import { audioSQL, ensureAudioTables, fetchBook, hashBook, cleanBookId } from '../lib/audio.js';
+import { audioSQL, fetchBook, cleanBookId } from '../lib/audio.js';
+import { MAX_AUDIO_BYTES, AUDIO_TYPES, isUploadedPath } from '../lib/upload-policy.js';
 
 export default async function handler(req,res){
   if(req.method!=='POST')return respond(res,405,{error:'Chỉ nhận POST'});
@@ -12,21 +13,18 @@ export default async function handler(req,res){
       onBeforeGenerateToken:async(pathname,clientPayload)=>{
         if(!isAdmin(req))throw new Error('Cần đăng nhập Admin');
         let info;try{info=JSON.parse(clientPayload||'{}');}catch{throw new Error('Thông tin upload sai');}
-        if(!cleanBookId(info.bookId)||!pathname.startsWith(`mocthu/audio/${info.bookId}/`)|| !/\.(mp3|wav)$/i.test(pathname))throw new Error('Đường dẫn upload sai');
+        if(!cleanBookId(info.bookId)||!isUploadedPath(info.bookId,pathname))throw new Error('Đường dẫn upload sai');
         const sql=audioSQL();await booksTable();
         if(!await fetchBook(sql,info.bookId))throw new Error('Sách không tồn tại');
-        return {allowedContentTypes:['audio/mpeg','audio/mp3','audio/wav','audio/x-wav'],maximumSizeInBytes:200*1024*1024,addRandomSuffix:true,
+        return {allowedContentTypes:AUDIO_TYPES,maximumSizeInBytes:MAX_AUDIO_BYTES,addRandomSuffix:true,
           tokenPayload:JSON.stringify({bookId:info.bookId})};
       },
       onUploadCompleted:async({blob,tokenPayload})=>{
-        // Callback verified by Vercel Blob SDK.
+        // The SDK verifies the callback. Do not activate audio here: cancellation,
+        // delayed callbacks, or a newer upload must not replace the current audio.
         const info=JSON.parse(tokenPayload||'{}');
-        if(!cleanBookId(info.bookId)||!blob.pathname.startsWith(`mocthu/audio/${info.bookId}/`))throw new Error('Upload callback invalid');
-        const sql=audioSQL();await booksTable();await ensureAudioTables(sql);
-        const book=await fetchBook(sql,info.bookId);if(!book)return;
-        await sql`INSERT INTO mocthu_audio_assets(book_id,mode,status,content_hash,total_parts,uploaded_url,uploaded_mime)
-          VALUES(${info.bookId},'uploaded','ready',${hashBook(book)},1,${blob.url},${blob.contentType})
-          ON CONFLICT(book_id) DO UPDATE SET mode='uploaded',status='ready',content_hash=${hashBook(book)},total_parts=1,uploaded_url=${blob.url},uploaded_mime=${blob.contentType},updated_at=now()`;
+        if(!isUploadedPath(info.bookId,blob.pathname))throw new Error('Upload callback invalid');
+        // The authenticated confirmUpload request activates the completed file.
       }
     });
     return res.status(200).json(result);

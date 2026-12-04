@@ -65,7 +65,7 @@ Vercel → Project → Deployments → chọn deploy mới. Kiểm tra logs nế
 
 1. Mở web → đăng nhập Admin → chọn một cuốn.
 2. Kéo xuống **Sách nói Mộc Thư**, mở **Quản lý audio (chỉ Admin)**.
-3. **Nhanh và đáng tin cậy nhất:** chọn MP3 hoặc WAV, nhấn **Tải audio lên**. Tối đa 200 MB/file theo giới hạn ứng dụng này. MP3 là lựa chọn tốt cho iPhone và giảm dung lượng lưu trữ.
+3. **Nhanh và đáng tin cậy nhất:** chọn MP3 hoặc WAV, nhấn **Tải audio lên**. Tối đa 1 GB/file (1.000 MB) theo giới hạn ứng dụng này. MP3 là lựa chọn tốt cho iPhone và giảm dung lượng lưu trữ.
 4. **Gemini:** nhấn **Tạo giọng cho toàn sách**, giữ tab mở cho đến khi hoàn tất. Khi hết quota / timeout, có thể bấm lại ngày hôm sau để tiếp tục. Mỗi request có timeout ~54 giây; hệ thống bảo vệ giới hạn 40 đoạn/ngày. Google có thể áp giới hạn thấp hơn.
 5. Thoát Admin rồi mở lại sách bằng điện thoại; giờ chỉ còn trình phát và việc nghe không kích hoạt tạo lại âm thanh.
 6. Đang nghe dở, nhấn Pause hoặc đóng tab. Tiến độ tự lưu mỗi ~12 giây và vào thời điểm thoát/ẩn tab, đồng thời lưu trên Neon. Sau đó mở lại trên **cùng trình duyệt** để tiếp tục.
@@ -76,7 +76,7 @@ Vercel → Project → Deployments → chọn deploy mới. Kiểm tra logs nế
 - Chưa có worker xử lý nền chuyên dụng. Khi tạo Gemini **phải giữ trang Admin mở**; đóng trình duyệt dừng vòng lặp gửi đoạn mới, nhưng không làm mất các đoạn đã tạo. Muốn tiếp tục hoàn toàn tự động sau khi đóng trang cần thêm job queue/worker.
 - Không ghép mọi đoạn Gemini thành **một** file MP3; phiên bản này phát playlist WAV nối tiếp. Việc tự phát đoạn tiếp theo khi iOS đã khóa màn hình không được bảo đảm. Muốn phát xuyên suốt ổn định nên upload **một MP3**.
 - Với cập nhật văn bản sách, audio Gemini cũ bị đánh dấu `stale` và không phát tới khi admin tạo lại. MP3 đã upload vẫn được giữ nguyên cho tới khi thay file.
-- File audio cũ bị thay thế không bị tự động xóa khỏi Blob store: admin nên dọn thủ công tại Vercel Blob khi cần tránh hao dung lượng.
+- File audio cũ không tự động bị xóa. Admin có thể mở Quản lý audio → Dọn audio cũ trong Blob để kiểm tra và xóa từng file MP3/WAV đã upload không còn được tham chiếu.
 - Nội dung sách gửi Gemini Free Tier có thể chịu quy định sử dụng dữ liệu để cải thiện sản phẩm của Google.
 - Tiến độ gắn với ID thiết bị ẩn danh trong localStorage, **không đồng bộ giữa các thiết bị**. Có thể đọc tiếp sau khi đóng web, miễn dữ liệu trình duyệt không bị xóa.
 - Không thể kiểm tra cuộc gọi Gemini/Neon/Blob thực tế khi chưa có thông tin kết nối của project.
@@ -84,3 +84,13 @@ Vercel → Project → Deployments → chọn deploy mới. Kiểm tra logs nế
 ## AI Editor (2.1)
 
 Xem [HUONG_DAN_DOT.md](HUONG_DAN_DOT.md) để cấu hình tài khoản AI Editor, phân quyền, tạo bản nháp và khôi phục phiên bản.
+
+## Bản 2.2 — Audio lớn
+
+- Upload trực tiếp từ trình duyệt lên Blob, giới hạn 1.000.000.000 byte ở cả client, token và xác nhận server. Multipart giữ nguyên cho file trên 100 MiB.
+- Hiển thị phần trăm, dung lượng, tốc độ trung bình và ETA ước tính. Hủy upload trước bước xác nhận; audio hiện tại được giữ. File đã hoàn tất trên Blob nhưng chưa xác nhận có thể cần dọn thủ công.
+- Chỉ admin được xem và xóa file upload cũ của đúng sách, ít nhất 15 phút sau khi upload, sau khi kiểm tra tham chiếu. Không tự động xóa clip Gemini hoặc audio đang dùng. File bị đánh dấu xóa không được gắn lại; nếu cần dùng lại thì upload file mới.
+- Callback Blob không còn tự kích hoạt audio; chỉ yêu cầu confirmUpload có xác thực admin mới kích hoạt.
+- Neon tự tạo bảng nhỏ mocthu_audio_retired_uploads để chặn gắn lại file đã đánh dấu xóa. Không cần sửa env, không ghi đè dữ liệu truyện hoặc bản nháp.
+- Hạn mức lưu trữ Hobby vẫn áp dụng; file trên 512 MB có thể không được cache. Không có API đo quota còn lại chính xác trong ứng dụng này; xem Storage/Usage trên Vercel.
+- Sao lưu thư viện, upload đè source lên GitHub rồi kiểm tra deployment Ready. Thử upload nhỏ trước, tiếp theo file >200 MB. Không xóa file cũ trước khi kiểm tra audio mới phát được.

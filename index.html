@@ -380,7 +380,12 @@
   <details id="abAdmin" class="ab-admin" hidden>
     <summary>⚙ Quản lý audio (chỉ Admin)</summary>
     <p>Chọn một trong hai cách: tải file MP3/WAV lên, hoặc để Gemini tạo từng đoạn cho <b>toàn bộ sách</b> và lưu từng đoạn lên Vercel Blob.</p>
-    <div class="ab-admin-actions"><input id="abFile" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" aria-label="Chọn MP3 hoặc WAV" /><button id="abUpload" type="button">↑ Tải audio lên</button></div>
+    <div class="ab-admin-actions"><input id="abFile" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" aria-label="Chọn MP3 hoặc WAV" /><button id="abUpload" type="button">↑ Tải audio lên</button><button id="abCancelUpload" type="button" hidden>Hủy upload</button></div>
+    <p class="ab-notice">MP3/WAV tối đa 1 GB (1.000 MB). Vẫn phụ thuộc dung lượng và hạn mức Vercel Blob.</p>
+    <progress id="abUploadProgress" max="100" value="0" hidden></progress>
+    <p id="abUploadStats" class="ab-notice" role="status" hidden></p>
+    <div class="ab-admin-actions"><button id="abOldUploads" type="button">Dọn audio cũ trong Blob</button><button id="abOldMore" type="button" hidden>Xem thêm</button></div>
+    <p id="abOldStatus" class="ab-notice" role="status" hidden></p><div id="abOldList"></div>
     <div class="ab-admin-actions"><label>Giọng Gemini <select id="abVoice"><option value="Kore">Kore</option><option value="Aoede">Aoede</option><option value="Puck">Puck</option><option value="Charon">Charon</option></select></label><button id="abGenerate" type="button">✨ Tạo giọng cho toàn sách</button><button id="abStopGenerate" type="button" hidden>⏹ Dừng sau đoạn hiện tại</button></div>
     <progress id="abProgress" value="0" max="1" hidden></progress>
     <p id="abAdminStatus" class="ab-notice" role="status">Nếu đang tạo dở, bấm tạo lại để tiếp tục. Giữ trang này mở trong lúc xử lý.</p>
@@ -1083,7 +1088,7 @@
   mobileHeaderMedia.addEventListener('change', updateReaderHeader);
 
 // ======= Sách nói lưu vĩnh viễn trên Vercel Blob + tiến độ trên Neon =======
-const ab={bookId:null,parts:[],mode:'none',status:'missing',part:0,pendingSecond:0,loading:false,generating:false,stop:false,revision:0,lastSave:0};
+const ab={bookId:null,parts:[],mode:'none',status:'missing',part:0,pendingSecond:0,loading:false,generating:false,uploadJob:null,cleanupBusy:false,oldCursor:null,stop:false,revision:0,lastSave:0};
 const abAudio=$('#abAudio');
 const abDeviceKey='mocthu-audio-device-v1';
 let abDevice=localStorage.getItem(abDeviceKey);
@@ -1105,6 +1110,8 @@ function refreshAudiobookAdmin(){
   if(!state.admin)$('#abAdmin').open=false;
 }
 function stopAudiobookForNavigation(){
+  if(ab.uploadJob && !ab.uploadJob.committing)ab.uploadJob.controller.abort();
+  $('#abOldList').replaceChildren();$('#abOldStatus').hidden=true;$('#abOldMore').hidden=true;ab.oldCursor=null;
   if(ab.bookId) saveAudioPosition(true);
   abAudio.pause();abAudio.removeAttribute('src');abAudio.load();
   ab.revision++;ab.bookId=null;ab.parts=[];ab.part=0;ab.pendingSecond=0;
@@ -1126,7 +1133,7 @@ function paintAudiobook(data){
 }
 async function loadAudiobook(bookId){
   const revision=++ab.revision; ab.bookId=bookId;ab.part=0;ab.pendingSecond=0;ab.parts=[];
-  $('#abPlayer').hidden=true;$('#abNotice').textContent='Đang tải thông tin sách nói...';refreshAudiobookAdmin();
+  $('#abPlayer').hidden=true;$('#abNotice').textContent='Đang tải thông tin sách nói...';$('#abAdminStatus').textContent='Chọn audio để upload hoặc tạo giọng.';$('#abUploadProgress').hidden=true;$('#abUploadStats').hidden=true;$('#abOldList').replaceChildren();$('#abOldStatus').hidden=true;$('#abOldMore').hidden=true;ab.oldCursor=null;refreshAudiobookAdmin();syncAudioControls();
   try{
     const [info,remote]=await Promise.all([
       abGet('/api/audio?bookId='+encodeURIComponent(bookId)),
@@ -1196,31 +1203,101 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)saveAudioPo
 window.addEventListener('pagehide',()=>saveAudioPosition(true));
 async function abRefresh(){
   if(!ab.bookId)return;
-  const info=await abGet('/api/audio?bookId='+encodeURIComponent(ab.bookId));
+  const id=ab.bookId,rev=ab.revision;
+  const info=await abGet('/api/audio?bookId='+encodeURIComponent(id));
+  if(ab.bookId!==id||ab.revision!==rev)return;
   paintAudiobook(info);
   if(info.status==='ready'&&info.parts?.length)await abSelectPart(0,0,false);
 }
+const AUDIO_UPLOAD_LIMIT=1_000_000_000;
+const uploadMB=n=>(Math.max(0,n)/1_000_000).toLocaleString('vi-VN',{maximumFractionDigits:1})+' MB';
+function syncAudioControls(){
+  const busy=Boolean(ab.uploadJob||ab.generating||ab.cleanupBusy);
+  for(const id of ['abUpload','abFile','abGenerate','abOldUploads','abOldMore'])$('#'+id).disabled=busy;
+  $('#abCancelUpload').hidden=!ab.uploadJob||ab.uploadJob.committing;
+  $('#abCancelUpload').disabled=Boolean(ab.uploadJob?.controller.signal.aborted);
+  for(const btn of $('#abOldList').querySelectorAll('button'))btn.disabled=busy;
+}
+function readableUploadError(e){
+  const m=String(e?.message||e||'Không rõ nguyên nhân');
+  if(/quota|storage limit|usage limit|exceed.*storage|store.*limit|insufficient storage|payment required|billing|usage exceeded/i.test(m))return 'Vercel có thể đã chạm hạn mức lưu trữ hoặc sử dụng. Kiểm tra Storage/Usage trong Vercel. ('+m+')';
+  return m;
+}
+$('#abCancelUpload').addEventListener('click',()=>{
+  const job=ab.uploadJob;if(!job||job.committing)return;
+  job.controller.abort();syncAudioControls();
+  if(ab.revision===job.revision)$('#abAdminStatus').textContent='Đang hủy upload...';
+});
 $('#abUpload').addEventListener('click',async()=>{
-  if(!state.admin || !ab.bookId)return;
+  if(!state.admin || !ab.bookId||ab.uploadJob||ab.generating||ab.cleanupBusy)return;
   const file=$('#abFile').files?.[0];
   if(!file){$('#abAdminStatus').textContent='Hãy chọn file MP3 hoặc WAV trước.';return;}
-  if(!/\.(mp3|wav)$/i.test(file.name) || file.size>200*1024*1024){$('#abAdminStatus').textContent='Chỉ nhận MP3/WAV tối đa 200MB.';return;}
-  if(ab.generating){$('#abAdminStatus').textContent='Hãy dừng tạo Gemini trước khi upload.';return;}
-  const btn=$('#abUpload');btn.disabled=true;
-  $('#abAdminStatus').textContent='Đang tải file trực tiếp lên Vercel Blob...';
+  if(!/\.(mp3|wav)$/i.test(file.name)||file.size<=0||file.size>AUDIO_UPLOAD_LIMIT){$('#abAdminStatus').textContent='Chỉ nhận MP3/WAV không rỗng, tối đa 1 GB (1.000 MB).';return;}
+  if(file.size>512*1024*1024&&!confirm('File lớn có thể không được Vercel cache và tốn hạn mức truyền dữ liệu. Tiếp tục upload?'))return;
+  const job={bookId:ab.bookId,revision:ab.revision,controller:new AbortController(),committing:false};
+  ab.uploadJob=job;syncAudioControls();
+  const visible=()=>ab.bookId===job.bookId&&ab.revision===job.revision;
+  const status=t=>{if(visible())$('#abAdminStatus').textContent=t;};
+  const progress=$('#abUploadProgress'),stats=$('#abUploadStats');progress.value=0;progress.hidden=false;stats.hidden=false;stats.textContent='0 MB / '+uploadMB(file.size)+' · Đang chuẩn bị';
+  status('Đang tải file trực tiếp lên Vercel Blob... Giữ tab mở.');
+  let completedFile=null,started=performance.now(),largest=0;
   try{
     const {uploadAudioToBlob}=await import('/audio-upload-client.js');
-    const fileResult=await uploadAudioToBlob(ab.bookId,file);
-    await abPost('confirmUpload',{url:fileResult.url});
-    $('#abAdminStatus').textContent='Upload thành công! File đã được lưu trên Vercel Blob.';
-    await abRefresh();
-  }catch(e){$('#abAdminStatus').textContent='Upload thất bại: '+e.message;}
-  finally{btn.disabled=false;}
+    completedFile=await uploadAudioToBlob(job.bookId,file,{signal:job.controller.signal,onProgress:evt=>{
+      if(!visible()||job.controller.signal.aborted)return;
+      const loaded=Math.max(largest,Math.min(file.size,Math.max(0,Number(evt.loaded)||0)));largest=loaded;
+      const elapsed=Math.max(0.1,(performance.now()-started)/1000),speed=loaded/elapsed;
+      const pct=100*loaded/file.size;progress.value=pct;
+      stats.textContent=`${pct.toFixed(1)}% · ${uploadMB(loaded)} / ${uploadMB(file.size)} · ${uploadMB(speed)}/s · còn khoảng ${speed>0?fmtTime((file.size-loaded)/speed):'--:--'}`;
+    }});
+    if(job.controller.signal.aborted)throw new DOMException('Đã hủy','AbortError');
+    job.committing=true;syncAudioControls();
+    if(visible()){progress.value=100;stats.textContent='100% · '+uploadMB(file.size)+' · Đang xác nhận file';}
+    status('Upload xong, đang xác nhận với máy chủ...');
+    await abPost('confirmUpload',{bookId:job.bookId,url:completedFile.url});
+    status('Upload thành công! Audio mới đã được lưu. Có thể dọn file cũ trong Blob.');
+    if(visible()){stats.textContent='100% · '+uploadMB(file.size)+' · Hoàn tất';$('#abFile').value='';try{await abRefresh();}catch(e){status('Đã lưu audio. Tải lại trang để cập nhật trình phát.');}}
+  }catch(e){
+    if(job.controller.signal.aborted&&!job.committing)status('Đã hủy upload. Audio cũ vẫn được giữ; file đã tải xong nhưng chưa xác nhận có thể xuất hiện trong mục dọn audio cũ sau 15 phút.');
+    else status((completedFile?'File đã lên Blob nhưng chưa xác nhận được. Tải lại trang để kiểm tra trước khi upload lại. ':'Upload thất bại: ')+readableUploadError(e));
+  }finally{
+    ab.uploadJob=null;syncAudioControls();
+    if(visible()&&!job.committing){progress.hidden=true;stats.hidden=true;}
+  }
 });
+async function loadOldUploads(append=false){
+  if(!state.admin||!ab.bookId||ab.uploadJob||ab.generating||ab.cleanupBusy)return;
+  const id=ab.bookId,rev=ab.revision,visible=()=>ab.bookId===id&&ab.revision===rev;
+  ab.cleanupBusy=true;syncAudioControls();
+  const listEl=$('#abOldList'),note=$('#abOldStatus');
+  if(!append){listEl.replaceChildren();ab.oldCursor=null;$('#abOldMore').hidden=true;}
+  note.hidden=false;note.textContent='Đang kiểm tra file cũ...';
+  try{
+    const result=await abPost('listOldUploads',{bookId:id,cursor:ab.oldCursor});if(!visible())return;
+    for(const file of result.files||[]){
+      const row=document.createElement('div');row.className='ab-admin-actions';
+      const name=document.createElement('span');name.style.overflowWrap='anywhere';name.style.flex='1';name.textContent=file.pathname.split('/').pop()+' · '+uploadMB(file.size);
+      const button=document.createElement('button');button.type='button';button.textContent='Xóa file cũ';
+      button.addEventListener('click',async()=>{
+        if(!visible()||ab.uploadJob||ab.generating||ab.cleanupBusy||!state.admin)return;
+        if(!confirm('Xóa vĩnh viễn file audio cũ này khỏi Vercel Blob? Không thể hoàn tác.'))return;
+        ab.cleanupBusy=true;syncAudioControls();
+        try{await abPost('deleteOldUpload',{bookId:id,pathname:file.pathname});if(visible()){row.remove();note.textContent='Đã xóa file cũ khỏi Blob.';}}
+        catch(e){if(visible())note.textContent='Không xóa được: '+e.message;}
+        finally{ab.cleanupBusy=false;syncAudioControls();}
+      });row.append(name,button);listEl.append(row);
+    }
+    ab.oldCursor=result.cursor||null;$('#abOldMore').hidden=!ab.oldCursor;
+    note.textContent=listEl.children.length?'Chỉ liệt kê file MP3/WAV upload không còn được tham chiếu và đã tồn tại ít nhất 15 phút. Xóa từng file theo lựa chọn của bro.':(ab.oldCursor?'Trang này chưa có file có thể xóa. Bấm Xem thêm.':'Không tìm thấy audio upload cũ có thể xóa. File mới dưới 15 phút và audio đang dùng được bảo vệ.');
+  }catch(e){if(visible())note.textContent='Không tải được danh sách: '+e.message;}
+  finally{ab.cleanupBusy=false;syncAudioControls();}
+}
+$('#abOldUploads').addEventListener('click',()=>loadOldUploads());
+$('#abOldMore').addEventListener('click',()=>loadOldUploads(true));
 $('#abGenerate').addEventListener('click',async()=>{
-  if(!state.admin || !ab.bookId || ab.generating)return;
+  if(!state.admin || !ab.bookId || ab.generating||ab.uploadJob||ab.cleanupBusy)return;
   if(ab.mode==='uploaded'&&!confirm('Thay bản MP3/WAV hiện tại bằng audio Gemini chia đoạn?'))return;
-  ab.generating=true;ab.stop=false;$('#abGenerate').disabled=true;$('#abStopGenerate').hidden=false;$('#abStopGenerate').disabled=false;
+  ab.generating=true;ab.stop=false;syncAudioControls();$('#abStopGenerate').hidden=false;$('#abStopGenerate').disabled=false;
   const originBook=ab.bookId;
   try{
     const begin=await abPost('start');paintAudiobook(begin);
@@ -1235,7 +1312,7 @@ $('#abGenerate').addEventListener('click',async()=>{
       await abRefresh();
     }else if(ab.stop)$('#abAdminStatus').textContent='Đã dừng. Các đoạn đã tạo vẫn được giữ để tiếp tục sau.';
   }catch(e){$('#abAdminStatus').textContent='Tạm dừng: '+e.message+' Các đoạn đã lưu vẫn còn; thử lại khi quota cho phép.';}
-  finally{ab.generating=false;$('#abStopGenerate').hidden=true;$('#abGenerate').disabled=false;}
+  finally{ab.generating=false;$('#abStopGenerate').hidden=true;syncAudioControls();}
 });
 $('#abStopGenerate').addEventListener('click',()=>{ab.stop=true;$('#abStopGenerate').disabled=true;});
 

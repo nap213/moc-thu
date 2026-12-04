@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {MAX_AUDIO_BYTES,isUploadedPath,eligibleOldUpload,CLEANUP_GRACE_MS} from '../lib/upload-policy.js';
+const path='mocthu/audio/book-a/user-123-abc.mp3';
+const blob={pathname:path,url:'https://store.example/'+path,uploadedAt:new Date(1000),size:300_000_000};
+const now=1000+CLEANUP_GRACE_MS;
+test('upload cap is 1 GB in the token, confirmation, and both reader entrypoints',()=>{
+ assert.equal(MAX_AUDIO_BYTES,1_000_000_000);
+ const a=readFileSync(new URL('../index.html',import.meta.url),'utf8'), b=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ assert.equal(a,b);assert.match(a,/AUDIO_UPLOAD_LIMIT=1_000_000_000/);
+ assert.match(readFileSync(new URL('../api/audio-upload.js',import.meta.url),'utf8'),/maximumSizeInBytes:MAX_AUDIO_BYTES/);
+ assert.match(readFileSync(new URL('../api/audio.js',import.meta.url),'utf8'),/blob.size>MAX_AUDIO_BYTES/);
+});
+test('valid uploaded audio path including randomized suffix',()=>{assert.ok(isUploadedPath('book-a',path));assert.ok(isUploadedPath('book-a','mocthu/audio/book-a/user-123.wav'));});
+test('reject other books, generated clips, nested paths, traversal and unsupported types',()=>{for(const p of ['mocthu/audio/book-b/user-123.mp3','mocthu/audio/book-a/hash-0-uuid.wav','mocthu/audio/book-a/user-../bad.mp3','mocthu/audio/book-a/user-123.exe','mocthu/audio/book-a/user-123.mp3/extra','mocthu/audio/book-a/user-123.mp3?x=1'])assert.equal(isUploadedPath('book-a',p),false,p);});
+test('old unreferenced uploaded file is eligible',()=>assert.ok(eligibleOldUpload('book-a',blob,new Set(),now)));
+test('active audio cannot be removed',()=>assert.equal(eligibleOldUpload('book-a',blob,new Set([blob.url]),now),false));
+test('recent or invalid timestamps are rejected',()=>{assert.equal(eligibleOldUpload('book-a',blob,new Set(),now-1),false);assert.equal(eligibleOldUpload('book-a',{...blob,uploadedAt:'invalid'},new Set(),now),false);});
+test('generated clips are excluded even if no longer referenced',()=>assert.equal(eligibleOldUpload('book-a',{...blob,pathname:'mocthu/audio/book-a/oldhash-1.wav'},new Set(),now),false));
