@@ -1,0 +1,12 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {sections,applyEdit,digest} from '../lib/ai-core.js';import * as auth from '../lib/ai-auth.js';
+const source='Lời mở đầu\r\n\r\nPHẦN 1\r\n\r\nNhật mở mắt.\r\n\r\nPHẦN 2: Đêm\r\nDanh ngủ.\r\n';
+test('recognizes heading lines with CRLF, intro, and subtitle',()=>assert.deepEqual(sections(source).map(s=>s.title),['Nội dung trước phần đầu','PHẦN 1','PHẦN 2: Đêm']));
+test('editing preserves all unrelated characters and heading',()=>assert.equal(applyEdit(source,'edit','1','\r\nNhật thức dậy.\r\n\r\n'),source.replace('Nhật mở mắt.','Nhật thức dậy.')));
+test('inline phần not a heading',()=>assert.equal(sections('Tôi đọc phần 1 hôm nay.').length,1));
+test('append one heading, preserve old content',()=>assert.ok(applyEdit(source,'append',null,'PHẦN 3\nCả nhóm đi.').startsWith(source)));
+test('reject duplicate heading',()=>assert.throws(()=>applyEdit(source,'append',null,'PHẦN 1\nLặp.')));
+test('reject injected heading into a section',()=>assert.throws(()=>applyEdit(source,'edit','1','PHẦN 8\nX')));
+test('reject empty and oversized body',()=>{assert.throws(()=>applyEdit(source,'edit','1',' '));assert.throws(()=>applyEdit(source,'edit','1','é'.repeat(1300000)));});
+test('no headings can edit whole text',()=>assert.equal(applyEdit('Văn bản','edit','all','Đổi'),'Đổi'));
+test('different content yields different hash',()=>assert.notEqual(digest('a'),digest('b')));
+test('separate AI session, secret rotation revokes',()=>{process.env.AI_EDITOR_USER='dot';process.env.AI_EDITOR_PASS='a'.repeat(32);process.env.SESSION_SECRET='b'.repeat(32);assert.ok(auth.credentials('dot','a'.repeat(32)));assert.equal(auth.credentials('dot','wrong'),false);const t=auth.session();const req={headers:{cookie:'mocthu_ai_session='+t}};assert.ok(auth.editor(req));assert.equal(auth.editor({headers:{cookie:'mocthu_session='+t}}),false);process.env.AI_EDITOR_PASS='c'.repeat(32);assert.equal(auth.editor(req),false);});

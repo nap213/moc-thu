@@ -1,14 +1,17 @@
 {
   "name": "mocthu-vercel",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
-  "description": "Mộc Thư with Vercel Functions and Neon Postgres",
+  "description": "Mo\u0323\u0302c Thu\u031b with Vercel Functions and Neon Postgres",
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
     "@vercel/blob": "^2.9.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js"
   }
 }

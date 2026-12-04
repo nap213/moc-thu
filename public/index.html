@@ -466,7 +466,7 @@
       }
       const [session,data]=await Promise.all([sessionResp.json(),booksResp.json()]);
       if (!session.server||!Array.isArray(data.books)) throw Error('Dữ liệu máy chủ không hợp lệ');
-      state.admin=Boolean(session.admin); state.books=data.books.map(normalizeBook);
+      state.admin=Boolean(session.admin); state.books=data.books.map(normalizeBook); state.revision=data.revision;
       renderLibrary();
     } catch(e) {
       state.admin=false; state.books=[];
@@ -479,10 +479,10 @@
     if (state.serverMode) {
       try {
         const response=await fetch('/api/books',{method:'PUT',credentials:'same-origin',
-          headers:{'Content-Type':'application/json'},body:JSON.stringify({books:nextBooks})});
+          headers:{'Content-Type':'application/json'},body:JSON.stringify({books:nextBooks,revision:state.revision})});
         const data=await response.json();
         if(!response.ok)throw Error(data.error||'Không thể lưu sách');
-        state.books=data.books.map(normalizeBook);return true;
+        state.books=data.books.map(normalizeBook);state.revision=data.revision;return true;
       } catch(e){toast('Không thể lưu trên máy chủ: '+e.message);return false;}
     }
     if(!save(KEYS.books,nextBooks))return false;
@@ -898,7 +898,7 @@
        <button class="admin-menu-btn" id="adminImport">⇧ Nhập sách từ file JSON <span>↗</span></button>
        <button class="admin-menu-btn" id="adminLogout">↪ Đăng xuất <span>↗</span></button>
        <input id="importFile" type="file" accept="application/json,.json" hidden />
-       <p class="admin-note" style="margin-top:22px">${state.serverMode?'Sách được lưu trên máy chủ và đồng bộ cho người đọc. Vị trí đọc và giao diện vẫn lưu trong trình duyệt.':'Dữ liệu sách được lưu vào Neon Postgres trên máy chủ.'}</p>`);
+       <p><a href="/ai" style="color:inherit">Mộc Thư AI Editor →</a></p><p class="admin-note" style="margin-top:22px">${state.serverMode?'Sách được lưu trên máy chủ và đồng bộ cho người đọc. Vị trí đọc và giao diện vẫn lưu trong trình duyệt.':'Dữ liệu sách được lưu vào Neon Postgres trên máy chủ.'}</p>`);
     $('#adminEdit').disabled=!state.currentId || $('#readerView').hidden;
     $('#adminEdit').style.opacity=$('#adminEdit').disabled?.35:1;
   }

@@ -14,13 +14,15 @@ export default async function handler(req,res) {
         if(new Set(next.map(book=>book.id)).size!==next.length) throw new Error('Mã sách bị trùng');
       } catch(e) {return respond(res,400,{error:e.message});}
       const sql=await booksTable();
-      await sql`UPDATE mocthu_library SET books=${JSON.stringify(next)}::jsonb,updated_at=now() WHERE name='main'`;
-      return respond(res,200,{books:next});
+      if(typeof data.revision!=='string')return respond(res,409,{error:'Hãy tải lại trang trước khi lưu (thiếu phiên bản thư viện).'});
+      const saved=await sql`UPDATE mocthu_library SET books=${JSON.stringify(next)}::jsonb,updated_at=now() WHERE name='main' AND md5(books::text)=${data.revision} RETURNING md5(books::text) AS revision`;
+      if(!saved.length)return respond(res,409,{error:'Thư viện đã thay đổi ở phiên khác. Sao lưu nội dung đang sửa, tải lại trang rồi thử lại.'});
+      return respond(res,200,{books:next,revision:saved[0].revision});
     }
     const sql=await booksTable();
-    const result=await sql`SELECT books FROM mocthu_library WHERE name='main'`;
+    const result=await sql`SELECT books,md5(books::text) AS revision FROM mocthu_library WHERE name='main'`;
     let books=result[0]?.books||[];
     if(typeof books==='string')books=JSON.parse(books);
-    return respond(res,200,{books});
+    return respond(res,200,{books,revision:result[0]?.revision});
   } catch(e) {return serverError(res,e);}
 }

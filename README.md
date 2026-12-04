@@ -80,3 +80,7 @@ Vercel → Project → Deployments → chọn deploy mới. Kiểm tra logs nế
 - Nội dung sách gửi Gemini Free Tier có thể chịu quy định sử dụng dữ liệu để cải thiện sản phẩm của Google.
 - Tiến độ gắn với ID thiết bị ẩn danh trong localStorage, **không đồng bộ giữa các thiết bị**. Có thể đọc tiếp sau khi đóng web, miễn dữ liệu trình duyệt không bị xóa.
 - Không thể kiểm tra cuộc gọi Gemini/Neon/Blob thực tế khi chưa có thông tin kết nối của project.
+
+## AI Editor (2.1)
+
+Xem [HUONG_DAN_DOT.md](HUONG_DAN_DOT.md) để cấu hình tài khoản AI Editor, phân quyền, tạo bản nháp và khôi phục phiên bản.
