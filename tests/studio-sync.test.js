@@ -1,0 +1,13 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {gzipSync} from 'node:zlib';
+import {convertStudio,decodeStudio} from '../lib/studio-sync.js';
+import {pageOffsets,pageAt,activeRow,validRows} from '../public/readalong-core.js';
+const b={content:'Nhật — nhìn ra cửa-sổ.\n\nDanh đứng đợi.',contentHash:'hash',audioUrl:'https://example.com/audio.mp3'};
+const mk=(cues,durationMs=2000)=>({version:1,contentHash:b.contentHash,audioUrl:b.audioUrl,durationMs,cues});
+const cues=Array.from({length:8},(_,i)=>[i,100*i,100*i+80]);
+test('Studio compressed payload decodes, matches NFC and ignores punctuation-only tokens',()=>{const payload=mk(cues);const encoded={gzip:gzipSync(JSON.stringify(payload)).toString('base64')};assert.deepEqual(decodeStudio(encoded),payload);const r=convertStudio(payload,b);assert.equal(r.tokenCount,8);assert.deepEqual(r.rows,[[0,0,80],[2,100,180],[3,200,280],[4,300,480],[5,500,580],[6,600,680],[7,700,780]]);});
+test('unmatched component does not get fabricated timestamp, later words remain aligned',()=>{const r=convertStudio(mk(cues.filter(c=>c[0]!==4)),b);assert.ok(!r.rows.some(c=>c[0]===4));assert.deepEqual(r.rows.at(-1),[7,700,780]);});
+test('reject stale book/audio, malformed payload and impossible times',()=>{for(const data of [{...mk(cues),contentHash:'wrong'},{...mk(cues),audioUrl:'wrong'},mk([[0,0,10],[0,10,20]]),mk([[0,0,50],[1,20,60]]),mk([[8,0,20]]),mk([[0,-1,20]]),mk([[0,0,3000]]),mk([])])assert.throws(()=>convertStudio(data,b));assert.throws(()=>decodeStudio({gzip:'not gzip'}));});
+test('pagination and seeking use the existing Read Along indices',()=>{const {rows}=convertStudio(mk(cues),b);const p=pageOffsets([['Nhật — nhìn ra'],['cửa-sổ.'],['Danh đứng đợi.']]);assert.equal(pageAt(p,rows[4][0]),2);assert.equal(activeRow(rows,350),3);assert.equal(activeRow(rows,490),-1);});
+test('Studio supports long audio and partitions data for existing server reader',()=>{const content=Array.from({length:8001},()=> 'chữ').join(' ');const book={...b,content};const rows=Array.from({length:8001},(_,i)=>[i,2000*i,2000*i+1000]);const r=convertStudio(mk(rows,16_002_000),book);assert.deepEqual(r.chunks.map(c=>c.length),[4000,4000,1]);assert.equal(r.duration,16_002_000);assert.ok(validRows(r.chunks[1],r.tokenCount,r.duration,r.chunks[0].at(-1)));});
