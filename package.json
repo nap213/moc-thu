@@ -1,6 +1,6 @@
 {
   "name": "mocthu-vercel",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "private": true,
   "type": "module",
   "description": "Mộc Thư with Vercel Functions and Neon Postgres",

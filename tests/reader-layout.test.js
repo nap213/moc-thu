@@ -1,0 +1,16 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {wordsOf,pageOffsets} from '../public/readalong-core.js';
+const src=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const publicSrc=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const code=src.slice(src.indexOf('  function normalizeParagraphs(content)'),src.indexOf('  function normalizeIndex(index)'));
+const harness=vm.createContext({normalizeVN:v=>String(v??'').normalize('NFC'),bookById:()=>({title:'SÁCH THỬ'}),state:{currentId:'test',prefs:{font:17}},escapeHTML:v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),getComputedStyle:()=>({paddingLeft:'0',paddingRight:'0',paddingTop:'0',paddingBottom:'0',fontSize:'17',lineHeight:'24',fontFamily:'serif',fontWeight:'400'}),$:s=>s==='#measureText'?{style:{}}:{clientWidth:200,clientHeight:200}});
+vm.runInContext(code+'; fits=(paras)=>paras.reduce((n,p)=>n+Math.max(1,Math.ceil((p.match(/\\S+/gu)||[]).length/5)),0)<=4;',harness);
+const run=s=>JSON.parse(JSON.stringify(vm.runInContext(s,harness)));
+test('root and public reader copies stay identical',()=>assert.equal(src,publicSrc));
+test('preserves single lines, blank lines, and CRLF',()=>assert.deepEqual(run('normalizeParagraphs("SÁCH THỬ\\r\\nQuyển I\\r\\n\\r\\nNhật mở mắt.\\nDanh nói.\\n")'),['SÁCH THỬ','Quyển I','','Nhật mở mắt.','Danh nói.']));
+test('pagination keeps exact original whitespace-token indices, including punctuation and headings',()=>{const input='SÁCH THỬ\nQuyển I\n\nCHƯƠNG 1: Tỉnh dậy\nNhật mở mắt.\n\n'+Array.from({length:90},(_,i)=>'chữ'+i).join(' ')+'\nDanh nói: “Đi thôi!”\n\nHết.';harness.input=input;const pages=run('paginate(input)');assert.deepEqual(pages.flat().flatMap(wordsOf),wordsOf(input));assert.equal(pageOffsets(pages).at(-1).end,wordsOf(input).length);assert.ok(pages.every(p=>p.some(Boolean)));});
+test('HTML is escaped, never executed or interpreted as book markup',()=>{harness.input='<img src=x onerror=alert(1)>';assert.match(run('readerParagraphHTML(input)'),/&lt;img/);assert.doesNotMatch(run('readerParagraphHTML(input)'),/<img/);});
+test('headings are presentation-only and blank lines contain no tokens',()=>{assert.equal(run('readerParagraphClass("CHƯƠNG 1: Tỉnh dậy")'),'reader-heading');assert.equal(run('readerParagraphClass("Quyển I — Ngày mới")'),'reader-subtitle');assert.equal(run('readerParagraphClass("")'),'reader-gap');assert.equal(wordsOf('').length,0);});

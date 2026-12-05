@@ -140,8 +140,11 @@
     .paper-running { height:38px; flex-shrink:0; display:flex; align-items:flex-start; justify-content:space-between; font:600 10px/1.3 var(--serif); letter-spacing:normal; text-transform:uppercase; color:var(--page-muted); border-bottom:1px solid currentColor; opacity:.9; }
     .paper-running span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:70%; }
     .paper-text { flex:1; min-height:0; font-size:var(--reading-size, 17px); line-height:1.83; font-family:var(--serif); overflow:hidden; padding-top:20px; overflow-wrap:break-word; }
-    .paper-text p { margin:0 0 .9em; text-indent:1em; }
-    .paper-text p:first-child { text-indent:0; }
+    /* Keep authored line breaks. Blank lines are visual spacing only. */
+    .paper-text p, .measure-text p { margin:0; text-indent:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .paper-text .reader-gap, .measure-text .reader-gap { height:.8em; margin:0; }
+    .paper-text .reader-heading, .measure-text .reader-heading { font-weight:700; margin: .38em 0 .24em; line-height:1.4; }
+    .paper-text .reader-subtitle, .measure-text .reader-subtitle { font-style:italic; margin:0 0 .25em; }
     .paper-text .empty-page { color:var(--page-muted); font-style:italic; margin-top:40%; text-align:center; }
     .paper-number { height:23px; flex-shrink:0; font:600 15px/1 var(--serif); display:flex; align-items:end; justify-content:center; color:var(--page-muted); }
     .paper-decoration { position:absolute; opacity:.08; font:180px/1 var(--serif); bottom:15px; right:35px; pointer-events:none; }
@@ -171,8 +174,7 @@
     .reader-view[data-theme="dark"] .reader-hint { color:#798782; }
     .measure-text { position:fixed; top:-100000px; left:-100000px; visibility:hidden; pointer-events:none; overflow:visible; font-family:var(--serif); line-height:1.83; overflow-wrap:break-word; }
     .paper-text, .measure-text { letter-spacing:normal; word-spacing:normal; font-kerning:normal; font-variant-ligatures:normal; text-rendering:optimizeLegibility; }
-    .measure-text p { margin:0 0 .9em; text-indent:1em; }
-    .measure-text p:first-child { text-indent:0; }
+
 
     /* Trình đọc sách bằng giọng nói miễn phí - Web Speech API */
     .tts-panel { width:min(930px,calc(100% - 32px)); margin:23px auto 0; padding:18px 20px; border:1px solid rgba(93,111,95,.2); border-radius:12px; background:rgba(255,253,247,.62); box-shadow:0 8px 22px rgba(40,52,43,.05); }
@@ -795,46 +797,60 @@
       }).catch(()=>{});
     }
   }
+  // Presentation only: preserve the canonical token sequence and book hash.
   function normalizeParagraphs(content) {
     const raw=normalizeVN(content).replace(/\r\n?/g,'\n').trim();
     if (!raw) return ['Cuốn sách này chưa có nội dung.'];
-    return raw.split(/\n\s*\n/).map(v=>v.replace(/\n/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+    return raw.split('\n').map(line=>line.trim().replace(/[^\S\n]+/gu,' '));
   }
+  function readerParagraphClass(text) {
+    if(!text) return 'reader-gap';
+    const title=bookById(state.currentId)?.title||'';
+    if((title&&text.toLocaleLowerCase('vi')===title.trim().toLocaleLowerCase('vi')) ||
+      (text.length<=160 && /^(?:CHƯƠNG\s+(?:\d+|[IVXLCDM]+|MỘT|HAI|BA|BỐN|NĂM|SÁU|BẢY|TÁM|CHÍN|MƯỜI)|LỜI MỞ ĐẦU|PHẦN\s+\d+)(?=\s|[:—–-]|$)/iu.test(text))) return 'reader-heading';
+    if(text.length<=160 && /^Quyển\s+(?:\d+|[IVXLCDM]+)(?=\s|[:—–-]|$)/iu.test(text)) return 'reader-subtitle';
+    return '';
+  }
+  function readerParagraphHTML(text) { return `<p class="${readerParagraphClass(text)}">${escapeHTML(text)}</p>`; }
   function fits(paras, width, maxHeight, fontSize) {
     const el=$('#measureText'); el.style.width=width+'px'; el.style.fontSize=fontSize+'px';
-    el.replaceChildren(...paras.map(t=>{const p=document.createElement('p');p.textContent=t;return p;}));
-    return el.scrollHeight<=maxHeight+1;
+    el.replaceChildren(...paras.map(t=>{const p=document.createElement('p');p.className=readerParagraphClass(t);p.textContent=t;return p;}));
+    return el.scrollHeight<=maxHeight;
   }
   function paginate(content) {
-    const target=$('#leftPaper .paper-text'); const rect=target.getBoundingClientRect();
-    const width=Math.max(175,rect.width), maxHeight=Math.max(180,rect.height-20), fontSize=state.prefs.font;
+    const target=$('#leftPaper .paper-text'), style=getComputedStyle(target);
+    const width=Math.max(1,target.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight));
+    const maxHeight=Math.max(1,Math.floor(target.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)));
+    const fontSize=parseFloat(style.fontSize)||state.prefs.font;
+    const measure=$('#measureText'); measure.style.lineHeight=style.lineHeight;measure.style.fontFamily=style.fontFamily;measure.style.fontWeight=style.fontWeight;
     let pages=[], current=[];
-    const emit=()=>{ if(current.length){pages.push(current);current=[];} };
-    const paras=normalizeParagraphs(content);
-    for (const para of paras) {
-      if (fits([...current,para],width,maxHeight,fontSize)) { current.push(para); continue; }
-      emit();
-      if (fits([para],width,maxHeight,fontSize)) { current.push(para); continue; }
-      let words=para.split(/\s+/);
-      while (words.length) {
-        let lo=1,hi=words.length,best=1;
-        while(lo<=hi) { const mid=Math.floor((lo+hi)/2); const text=words.slice(0,mid).join(' ');
-          if(fits([text],width,maxHeight,fontSize)) {best=mid;lo=mid+1;} else hi=mid-1;
-        }
-        current.push(words.slice(0,best).join(' ')); words=words.slice(best); emit();
+    const emit=()=>{while(current.length&&!current.at(-1))current.pop();if(current.some(Boolean))pages.push(current);current=[];};
+    for(const para of normalizeParagraphs(content)) {
+      if(!para){if(current.length&&fits([...current,''],width,maxHeight,fontSize))current.push('');continue;}
+      if(fits([...current,para],width,maxHeight,fontSize)){current.push(para);continue;}
+      // Keep normal source lines intact where possible. Long paragraphs may span pages.
+      if(fits([para],width,maxHeight,fontSize)){emit();current.push(para);continue;}
+      let words=para.match(/\S+/gu)||[];
+      while(words.length){
+        let lo=1,hi=words.length,best=0;
+        while(lo<=hi){const mid=Math.floor((lo+hi)/2),text=words.slice(0,mid).join(' ');
+          if(fits([...current,text],width,maxHeight,fontSize)){best=mid;lo=mid+1;}else hi=mid-1;}
+        if(!best&&current.length){emit();continue;}
+        best=Math.max(1,best);
+        current.push(words.slice(0,best).join(' '));words=words.slice(best);
+        if(words.length)emit();
       }
     }
-    emit();
-    return pages.length?pages:[['Cuốn sách này chưa có nội dung.']];
+    emit();return pages.length?pages:[['Cuốn sách này chưa có nội dung.']];
   }
   function paperHTML(paragraphs,number,side) {
     const b=bookById(state.currentId);
-    const content=(paragraphs||[]).map(p=>`<p>${escapeHTML(p)}</p>`).join('')||'<p class="empty-page">Hết.</p>';
+    const content=(paragraphs||[]).map(readerParagraphHTML).join('')||'<p class="empty-page">Hết.</p>';
     return `<div class="paper paper-${side}"><div class="paper-running"><span>${escapeHTML(b?.title||'')}</span><span>✧</span></div><div class="paper-text">${content}</div><div class="paper-number">${number<state.pages.length?number+1:''}</div></div>`;
   }
   function fillPaper(root, idx, side) {
     const p=state.pages[idx]||[]; root.className='paper paper-'+side;
-    root.innerHTML=`<div class="paper-running"><span>${escapeHTML(bookById(state.currentId)?.title||'')}</span><span>✧</span></div><div class="paper-text">${p.length?p.map(x=>`<p>${escapeHTML(x)}</p>`).join(''):'<p class="empty-page">Hết.</p>'}</div><div class="paper-number">${idx<state.pages.length?idx+1:''}</div>`;
+    root.innerHTML=`<div class="paper-running"><span>${escapeHTML(bookById(state.currentId)?.title||'')}</span><span>✧</span></div><div class="paper-text">${p.length?p.map(readerParagraphHTML).join(''):'<p class="empty-page">Hết.</p>'}</div><div class="paper-number">${idx<state.pages.length?idx+1:''}</div>`;
   }
   function normalizeIndex(index) { const max=Math.max(0,state.pages.length-1); return Math.floor(Math.max(0,Math.min(max,index))/step())*step(); }
   function renderSpread() {
@@ -870,7 +886,12 @@
     if(tts.active) ttsStop('Bố cục trang thay đổi. Bấm Nghe để đọc lại từ trang đang mở.');
     const b=bookById(state.currentId); if(!b||$('#readerView').hidden) return;
     const oldPage=restore?(state.progress[state.currentId]||0):state.pageIndex;
-    state.pages=paginate(b.content); state.pageIndex=normalizeIndex(oldPage); renderSpread();
+    const wordCount=p=>(p||[]).reduce((n,t)=>n+(t.match(/\S+/gu)||[]).length,0);
+    const anchor=!restore&&state.pages.length?state.pages.slice(0,oldPage).reduce((n,p)=>n+wordCount(p),0):null;
+    state.pages=paginate(b.content);
+    let dest=oldPage;
+    if(anchor!==null){let n=0;dest=0;for(let i=0;i<state.pages.length;i++){dest=i;n+=wordCount(state.pages[i]);if(n>anchor)break;}}
+    state.pageIndex=normalizeIndex(dest);renderSpread();
   }
   function rememberProgress() { if (!state.currentId) return; state.progress[state.currentId]=state.pageIndex; save(KEYS.progress,state.progress); }
   function turn(direction,{auto=false,onComplete=null}={}) {
@@ -929,7 +950,7 @@
       `<form id="editorForm"><div class="field-row"><div class="field"><label for="bookTitle">Tên sách *</label><input id="bookTitle" maxlength="120" required value="${escapeHTML(b?.title||'')}" placeholder="Tên câu chuyện" /></div><div class="field"><label for="bookAuthor">Tác giả</label><input id="bookAuthor" maxlength="100" value="${escapeHTML(b?.author||'')}" placeholder="Tên tác giả" /></div></div>
       <div class="field-row"><div class="field"><label for="bookGenre">Thể loại</label><input id="bookGenre" maxlength="50" value="${escapeHTML(b?.genre||'')}" placeholder="Viễn tưởng, tản văn..." /></div><div class="field"><label for="bookDescription">Giới thiệu ngắn</label><input id="bookDescription" maxlength="220" value="${escapeHTML(b?.description||'')}" placeholder="Một dòng giới thiệu..." /></div></div>
       <div class="field"><label>Màu bìa</label><div class="palette" id="coverPalette" data-selected="${Number(b?.cover)||0}">${palette}</div></div>
-      <div class="field"><label for="bookContent">Nội dung sách *</label><textarea id="bookContent" required placeholder="Dán toàn bộ văn bản tại đây...">${escapeHTML(b?.content||'')}</textarea><small>Ngắt đoạn bằng một dòng trống. Hỗ trợ Unicode và tiếng Việt.</small></div>
+      <div class="field"><label for="bookContent">Nội dung sách *</label><textarea id="bookContent" required placeholder="Dán toàn bộ văn bản tại đây...">${escapeHTML(b?.content||'')}</textarea><small>Dán văn bản thuần, nhấn Enter để xuống dòng; để một dòng trống để cách đoạn. Không cần thẻ HTML hay mã xuống dòng viết tay.</small></div>
       <div class="modal-actions">${b?'<button class="danger-btn" id="deleteBook" type="button">Xóa sách</button>':''}<button class="solid-btn" type="submit">${b?'Lưu thay đổi':'Tạo cuốn sách'} →</button></div></form>`,true);
   }
   async function saveBookFromEditor() {
