@@ -1,4 +1,5 @@
-import { respond,sameOrigin,isAdmin,getBody,booksTable,sanitizeBook,serverError } from '../lib/shared.js';
+import { respond,sameOrigin,isAdmin,getBody,booksTable,sanitizeBook,serverError,database } from '../lib/shared.js';
+import {missingRelation,publicHeaders} from '../lib/reader-fast.js';
 export default async function handler(req,res) {
   if(!['GET','PUT'].includes(req.method))return respond(res,405,{error:'Phương thức không hỗ trợ'},{Allow:'GET, PUT'});
   if(req.method==='PUT' && !sameOrigin(req))return respond(res,403,{error:'Origin không hợp lệ'});
@@ -19,10 +20,12 @@ export default async function handler(req,res) {
       if(!saved.length)return respond(res,409,{error:'Thư viện đã thay đổi ở phiên khác. Sao lưu nội dung đang sửa, tải lại trang rồi thử lại.'});
       return respond(res,200,{books:next,revision:saved[0].revision});
     }
-    const sql=await booksTable();
-    const result=await sql`SELECT books,md5(books::text) AS revision FROM mocthu_library WHERE name='main'`;
+    let sql=database(),result;
+    const read=()=>sql`SELECT books,md5(books::text) AS revision FROM mocthu_library WHERE name='main'`;
+    try{result=await read();}catch(e){if(!missingRelation(e))throw e;sql=await booksTable();result=await read();}
+    if(!result.length){sql=await booksTable();result=await read();}
     let books=result[0]?.books||[];
     if(typeof books==='string')books=JSON.parse(books);
-    return respond(res,200,{books,revision:result[0]?.revision});
+    return respond(res,200,{books,revision:result[0]?.revision},req.query?.reader==='1'?publicHeaders(req.query):{});
   } catch(e) {return serverError(res,e);}
 }
