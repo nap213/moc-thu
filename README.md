@@ -97,3 +97,6 @@ Xem [HUONG_DAN_DOT.md](HUONG_DAN_DOT.md) để cấu hình tài khoản AI Edito
 
 ## 2.3 — Read Along thử nghiệm
 Xem HUONG_DAN_READ_ALONG.md trước khi sử dụng.
+
+## v2.3.4
+Xem [HUONG_DAN_V2_3_4.md](HUONG_DAN_V2_3_4.md) để cập nhật chế độ đọc mở rộng, texture V3 và cache trình duyệt.

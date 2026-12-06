@@ -15,3 +15,19 @@ test('oversized or missing or corrupt chunks use metadata fallback without inven
 test('no audio and generated audio work without sync',()=>{const {r,hash}=make();assert.equal(formatSnapshot({...r,asset:null,job:null,had_sync:false},hash).readAlong.status,'missing');const asset={mode:'generated',content_hash:hash,status:'ready',total_parts:1};const v=formatSnapshot({...r,asset,clips:[{partNo:0,url:'test'}]},hash);assert.equal(v.mode,'generated');assert.equal(v.parts.length,1);assert.equal(formatSnapshot({...r,asset:{...asset,content_hash:'old'}},hash).status,'stale');});
 test('snapshot issues one parametrized SQL query, no DDL in normal path',async()=>{const {r,hash}=make();let calls=0;const sql=async(strings,...params)=>{calls++;assert.match(strings.join('?'),/LEFT JOIN LATERAL/);assert.doesNotMatch(strings.join('?'),/CREATE TABLE/);assert.ok(params.includes(hash));assert.ok(params.includes('my-book'));assert.ok(params.includes(BUNDLE_LIMIT));return [r];};assert.equal((await readerSnapshot(sql,'my-book',hash)).readAlong.status,'ready');assert.equal(calls,1);});
 test('public CDN TTL bounded, fresh requests do not receive cache headers',()=>{assert.match(PUBLIC_CACHE['Vercel-CDN-Cache-Control'],/s-maxage=30/);assert.match(PUBLIC_CACHE['Cache-Control'],/max-age=0/);assert.deepEqual(publicHeaders({fresh:'1'}),{});assert.equal(missingRelation({code:'42P01'}),true);assert.equal(missingRelation({code:'08006'}),false);});
+
+test('public version fingerprint excludes cue payload, changes for audio or committed job changes',async()=>{
+ const {readerCacheVersion}=await import('../lib/reader-fast.js');
+ const {r,hash}=make(45330);
+ const full=formatSnapshot(r,hash),metadata=formatSnapshot({...r,chunks:null},hash);
+ assert.equal(readerCacheVersion(full),readerCacheVersion(metadata));
+ assert.notEqual(readerCacheVersion(full),readerCacheVersion({...full,readAlong:{...full.readAlong,jobId:'new-job'}}));
+ assert.notEqual(readerCacheVersion(full),readerCacheVersion({...full,parts:[{url:'https://example.com/new.mp3',partNo:0}]}));
+ assert.notEqual(readerCacheVersion(full),readerCacheVersion({...full,readAlong:{status:'stale',hash}}));
+});
+test('version-only snapshot passes false for cue aggregation and keeps published metadata',async()=>{
+ const {r,hash}=make();let calls=0;
+ const sql=async(strings,...params)=>{calls++;assert.ok(params.includes(false));assert.match(strings.join('?'),/CASE WHEN \?::boolean AND/);return [{...r,chunks:null}];};
+ const v=await readerSnapshot(sql,'my-book',hash,false);
+ assert.equal(calls,1);assert.equal(v.readAlong.jobId,'job');assert.equal(v.readAlong.chunks,undefined);
+});

@@ -21,9 +21,11 @@ export default async function handler(req,res) {
       return respond(res,200,{books:next,revision:saved[0].revision});
     }
     let sql=database(),result;
-    const read=()=>sql`SELECT books,md5(books::text) AS revision FROM mocthu_library WHERE name='main'`;
+    const versionOnly=req.query?.reader==='1'&&req.query?.version==='1';
+    const read=()=>versionOnly?sql`SELECT md5(books::text) AS revision FROM mocthu_library WHERE name='main'`:sql`SELECT books,md5(books::text) AS revision FROM mocthu_library WHERE name='main'`;
     try{result=await read();}catch(e){if(!missingRelation(e))throw e;sql=await booksTable();result=await read();}
     if(!result.length){sql=await booksTable();result=await read();}
+    if(versionOnly)return respond(res,200,{revision:result[0]?.revision},publicHeaders(req.query));
     let books=result[0]?.books||[];
     if(typeof books==='string')books=JSON.parse(books);
     return respond(res,200,{books,revision:result[0]?.revision},req.query?.reader==='1'?publicHeaders(req.query):{});

@@ -6,8 +6,43 @@
   <meta name="theme-color" content="#eae7df" />
   <title>Mộc Thư — Đọc và nghe sách</title>
   <script>
-    // Start the public library request before styles/fonts and the reader script.
-    window.mocThuLibraryRequest=fetch('/api/books?reader=1',{credentials:'omit'}).then(r=>r.ok?r.json():Promise.reject(Error('Không tải được thư viện'))).then(data=>({data}),error=>({error}));
+    // Only published reader data; never store audio bytes, session, drafts or progress here.
+    // First visit uses the same CDN path. Repeat visits check a tiny version response.
+    window.mocThuPublicCache=(()=>{
+      const DB='mocthu-public-reader-v1', LIMIT=8_000_000, MAX_AUDIO=3;
+      let opening;
+      function db(){return opening||(opening=new Promise((resolve,reject)=>{
+        if(!window.indexedDB){reject(Error('No IndexedDB'));return;}
+        const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('entries');
+        r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();resolve(r.result);};r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Cache blocked'));
+      }));}
+      async function get(key){try{return await Promise.race([db().then(d=>new Promise((resolve,reject)=>{const r=d.transaction('entries').objectStore('entries').get(key);r.onsuccess=()=>resolve(r.result?.data||null);r.onerror=()=>reject(r.error);})),new Promise(resolve=>setTimeout(()=>resolve(null),100))]);}catch{return null;}}
+      function put(key,data){
+        const write=async()=>{try{
+          if(!data||new TextEncoder().encode(JSON.stringify(data)).length>LIMIT)return;
+          const d=await db(),tx=d.transaction('entries','readwrite'),store=tx.objectStore('entries');
+          store.put({at:Date.now(),data},key);
+          const entries=[];const cursor=store.openCursor();cursor.onsuccess=()=>{const c=cursor.result;if(c){if(String(c.key).startsWith('audio:'))entries.push({key:c.key,at:c.value.at});c.continue();}else{entries.sort((a,b)=>b.at-a.at);for(const e of entries.slice(MAX_AUDIO))store.delete(e.key);}};
+        }catch{ /* Storage may be unavailable or full; normal CDN reads still work. */ }};
+        if('requestIdleCallback' in window)requestIdleCallback(write,{timeout:1500});else setTimeout(write,0);
+      }
+      async function drop(key){try{const d=await db();d.transaction('entries','readwrite').objectStore('entries').delete(key);}catch{}}
+      async function request(url){const r=await fetch(url,{credentials:'omit'});const data=await r.json();if(!r.ok)throw Object.assign(Error(data.error||'Không tải được dữ liệu'),{status:r.status});return data;}
+      async function load(key,url,field,cached,valid){
+        if(cached&&valid(cached)&&typeof cached[field]==='string'){
+          const meta=await request(url+'&version=1');
+          if(meta[field]===cached[field])return cached;
+          let data=await request(url);
+          if(data[field]!==meta[field])data=await request(url+'&fresh=1');
+          if(!valid(data))throw Error('Dữ liệu công khai không hợp lệ');put(key,data);return data;
+        }
+        const data=await request(url);if(!valid(data))throw Error('Dữ liệu công khai không hợp lệ');put(key,data);return data;
+      }
+      return {get,put,drop,load};
+    })();
+    const publicLibraryValid=d=>Array.isArray(d?.books)&&typeof d.revision==='string'&&d.books.every(b=>typeof b.id==='string'&&typeof b.content==='string');
+    window.mocThuLibraryCached=window.mocThuPublicCache.get('library').then(d=>publicLibraryValid(d)?d:null);
+    window.mocThuLibraryRequest=window.mocThuLibraryCached.then(cached=>window.mocThuPublicCache.load('library','/api/books?reader=1','revision',cached,publicLibraryValid)).then(data=>({data}),error=>({error}));
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -319,7 +354,44 @@
 [data-theme="dark"] .ra-word.ra-mark{background:rgba(221,174,55,.42);color:inherit}
 #raControls[hidden],#raStop[hidden],#raProgress[hidden]{display:none!important}
 #raProgress{width:100%}
-</style>
+
+    /* v2.3.4 — approved paper V3 and desktop immersive reader. */
+    .reader-view { --paper-grain: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22240%22%20height%3D%22240%22%20viewBox%3D%220%200%20240%20240%22%3E%3Cfilter%20id%3D%22n%22%20x%3D%220%22%20y%3D%220%22%20width%3D%22100%25%22%20height%3D%22100%25%22%20color-interpolation-filters%3D%22sRGB%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.46%20.68%22%20numOctaves%3D%223%22%20seed%3D%2212%22%20stitchTiles%3D%22stitch%22%20result%3D%22fine%22%2F%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.065%20.12%22%20numOctaves%3D%223%22%20seed%3D%2227%22%20stitchTiles%3D%22stitch%22%20result%3D%22fiber%22%2F%3E%3CfeComposite%20in%3D%22fine%22%20in2%3D%22fiber%22%20operator%3D%22arithmetic%22%20k2%3D%22.76%22%20k3%3D%22.24%22%2F%3E%3CfeColorMatrix%20type%3D%22matrix%22%20values%3D%22.333%20.333%20.334%200%200%20.333%20.333%20.334%200%200%20.333%20.333%20.334%200%200%200%200%200%200%201%22%2F%3E%3CfeComponentTransfer%3E%3CfeFuncR%20type%3D%22linear%22%20slope%3D%222.18%22%20intercept%3D%22-0.50%22%2F%3E%3CfeFuncG%20type%3D%22linear%22%20slope%3D%222.18%22%20intercept%3D%22-0.50%22%2F%3E%3CfeFuncB%20type%3D%22linear%22%20slope%3D%222.18%22%20intercept%3D%22-0.50%22%2F%3E%3CfeFuncA%20type%3D%22linear%22%20slope%3D%220.14%22%2F%3E%3C%2FfeComponentTransfer%3E%3C%2Ffilter%3E%3Crect%20width%3D%22240%22%20height%3D%22240%22%20filter%3D%22url%28%23n%29%22%2F%3E%3C%2Fsvg%3E"); --gutter-deep:rgba(58,46,28,.20);--gutter-mid:rgba(58,46,28,.07);--gutter-seam:rgba(58,46,28,.16);--dock-bg:#f7f6ef;--dock-border:#c9ccc1; }
+    .reader-view[data-theme=sepia] {--gutter-deep:rgba(55,36,19,.23);--gutter-mid:rgba(55,36,19,.08);--gutter-seam:rgba(55,36,19,.18);--dock-bg:#eee2c7;--dock-border:#cbbca0;}
+    .reader-view[data-theme=dark] {--paper-grain:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22240%22%20height%3D%22240%22%20viewBox%3D%220%200%20240%20240%22%3E%3Cfilter%20id%3D%22n%22%20x%3D%220%22%20y%3D%220%22%20width%3D%22100%25%22%20height%3D%22100%25%22%20color-interpolation-filters%3D%22sRGB%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.46%20.68%22%20numOctaves%3D%223%22%20seed%3D%2212%22%20stitchTiles%3D%22stitch%22%20result%3D%22fine%22%2F%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.065%20.12%22%20numOctaves%3D%223%22%20seed%3D%2227%22%20stitchTiles%3D%22stitch%22%20result%3D%22fiber%22%2F%3E%3CfeComposite%20in%3D%22fine%22%20in2%3D%22fiber%22%20operator%3D%22arithmetic%22%20k2%3D%22.76%22%20k3%3D%22.24%22%2F%3E%3CfeColorMatrix%20type%3D%22matrix%22%20values%3D%22.333%20.333%20.334%200%200%20.333%20.333%20.334%200%200%20.333%20.333%20.334%200%200%200%200%200%200%201%22%2F%3E%3CfeComponentTransfer%3E%3CfeFuncR%20type%3D%22linear%22%20slope%3D%221.18%22%20intercept%3D%22-0.43%22%2F%3E%3CfeFuncG%20type%3D%22linear%22%20slope%3D%221.18%22%20intercept%3D%22-0.43%22%2F%3E%3CfeFuncB%20type%3D%22linear%22%20slope%3D%221.18%22%20intercept%3D%22-0.43%22%2F%3E%3CfeFuncA%20type%3D%22linear%22%20slope%3D%220.20%22%2F%3E%3C%2FfeComponentTransfer%3E%3C%2Ffilter%3E%3Crect%20width%3D%22240%22%20height%3D%22240%22%20filter%3D%22url%28%23n%29%22%2F%3E%3C%2Fsvg%3E");--gutter-deep:rgba(0,0,0,.53);--gutter-mid:rgba(0,0,0,.19);--gutter-seam:rgba(0,0,0,.46);--dock-bg:#252e2e;--dock-border:#465451; color:var(--page-text);}
+    .reader-view .paper-left {background-image:linear-gradient(to left,var(--gutter-deep) 0,var(--gutter-mid) 10px,transparent 44px),var(--paper-grain);background-size:100% 100%,240px 240px;background-repeat:no-repeat,repeat;}
+    .reader-view .paper-right {background-image:linear-gradient(to right,var(--gutter-deep) 0,var(--gutter-mid) 10px,transparent 44px),var(--paper-grain);background-size:100% 100%,240px 240px;background-repeat:no-repeat,repeat;}
+    .reader-view .book-shell:after {left:calc(50% - .5px);right:auto;width:1px;background:var(--gutter-seam);}
+    #focusDock,#focusHandle {display:none;}
+    .focus-toggle,.focus-dock-button {border:1px solid var(--dock-border);border-radius:8px;background:var(--dock-bg);color:var(--page-text);padding:9px 12px;font-size:12px;font-weight:600;white-space:nowrap;}
+    .focus-toggle:hover,.focus-dock-button:hover {border-color:#789582;}
+    @media(min-width:761px){
+      body.reader-immersive {overflow:hidden;}
+      .reader-view.immersive {height:100dvh;min-height:0;overflow:hidden;padding:0;}
+      .immersive .reader-controls,.immersive .reader-hint,.immersive .reader-admin-action,.immersive>.tts-panel,.immersive>.gemini-preview {display:none!important;}
+      .immersive .book-area {height:100dvh;gap:4px;padding:9px 5px 22px;}
+      .immersive .book-scene {width:calc(100vw - 70px);}
+      .immersive .book-shell {height:calc(100dvh - 32px);}
+      .immersive .paper {padding:clamp(23px,4vh,46px) clamp(35px,4vw,95px) 23px;}
+      .immersive .page-nav-side {width:26px;height:42px;border:0;background:transparent;opacity:.65;}
+      .immersive .page-nav-side:hover:not(:disabled){opacity:1;background:var(--dock-bg);}
+      .immersive #focusDock {display:block;position:fixed;z-index:30;bottom:14px;left:50%;transform:translateX(-50%);width:min(900px,calc(100vw - 38px));max-height:calc(100dvh - 48px);overflow:auto;overscroll-behavior:contain;background:var(--dock-bg);color:var(--page-text);border:1px solid var(--dock-border);border-radius:16px;padding:12px 17px;box-shadow:0 10px 42px #0004;transition:transform .25s,opacity .2s,visibility 0s;}
+      .immersive #focusDock.is-closed {transform:translate(-50%,calc(100% + 25px));opacity:0;pointer-events:none;visibility:hidden;transition:transform .25s,opacity .2s,visibility 0s linear .25s;}
+      .focus-dock-top {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+      .focus-dock-top .read-tools {flex-wrap:wrap;gap:7px;}
+      .focus-dock-title {font:600 13px var(--serif);flex:1;min-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+      .immersive #focusDock .reader-bottom {margin:6px auto 0;padding:0;gap:14px;}
+      .immersive #focusDock .ab-panel {width:100%;margin:9px 0 0;padding:8px 0 0;border:0;border-top:1px solid var(--dock-border);border-radius:0;background:transparent;}
+      .immersive #focusDock .ab-title {display:none;}
+      .immersive #focusDock .ab-notice {margin:4px 0;font-size:10px;}
+      .immersive #focusDock .ab-player {gap:5px;}
+      .immersive #focusDock .ab-admin-actions {margin:5px 0;justify-content:center;}
+      .immersive #focusDock .ab-ctrls button {min-height:34px;padding:5px 10px;}
+      .immersive #focusHandle:not([hidden]) {display:flex;align-items:center;position:fixed;bottom:3px;left:50%;transform:translateX(-50%);z-index:31;min-height:30px;border-radius:99px;box-shadow:0 2px 12px #0003;}
+    }
+    @media(max-width:760px){.reader-view .paper-left,.reader-view .page-flip .paper {background-image:var(--paper-grain);background-size:240px 240px;background-repeat:repeat;} .focus-toggle{display:none!important;}}
+
+  </style>
 </head>
 <body>
   <header class="site-header" id="siteHeader">
@@ -348,10 +420,10 @@
   </main>
 
   <main class="reader-view" id="readerView" data-theme="light" hidden>
-    <div class="reader-controls">
+    <div class="reader-controls" id="readerControls">
       <button class="back-btn" id="backToShelf"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 18-6-6 6-6"/></svg> Thư viện</button>
       <div class="reader-title-block"><div class="reader-book-name" id="readerBookTitle"></div><div class="reader-book-by" id="readerBookAuthor"></div></div>
-      <div class="read-tools">
+      <div class="read-tools" id="readerTools">
         <div class="tool-group" aria-label="Màu nền đọc">
           <button class="tool-btn is-active" data-theme-choice="light" title="Nền sáng" aria-label="Nền sáng">☀</button>
           <button class="tool-btn" data-theme-choice="sepia" title="Nền giấy ấm" aria-label="Nền giấy ấm">◐</button>
@@ -359,6 +431,7 @@
         </div>
         <div class="tool-group" aria-label="Cỡ chữ"><button class="tool-btn" id="smallerFont" title="Giảm cỡ chữ">A−</button><button class="tool-btn" id="biggerFont" title="Tăng cỡ chữ">A+</button></div>
         <label class="brightness-wrap" title="Giảm độ sáng trang giấy"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg><input id="brightnessRange" type="range" min="45" max="100" value="100" aria-label="Độ sáng trang giấy" /></label>
+        <button type="button" class="focus-toggle" id="focusToggle" aria-pressed="false" title="Mở rộng (F)">⛶ Mở rộng</button>
       </div>
     </div>
     <div class="book-area">
@@ -366,7 +439,7 @@
       <div class="book-scene" id="bookScene"><div class="book-shell" id="bookShell"><div class="paper paper-left" id="leftPaper"><div class="paper-running"><span></span><span>✧</span></div><div class="paper-text"></div><div class="paper-number"></div></div><div class="paper paper-right" id="rightPaper"><div class="paper-running"><span></span><span>✧</span></div><div class="paper-text"></div><div class="paper-number"></div></div></div></div>
       <button class="page-nav-side" id="nextSide" aria-label="Trang sau"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg></button>
     </div>
-    <div class="reader-bottom">
+    <div class="reader-bottom" id="readerBottom">
       <label class="page-jump" for="pageSelect">Đến trang <select id="pageSelect" aria-label="Chọn trang muốn đọc"><option value="0">Trang 1</option></select></label>
       <div class="page-nav-cluster">
         <button class="flip-button nav-arrow" id="prevPage" aria-label="Trang trước"><span class="nav-icon" aria-hidden="true">←</span><span class="nav-label">Trang trước</span></button>
@@ -375,11 +448,11 @@
       </div>
     </div>
 
+<audio id="abAudio" preload="metadata" playsinline></audio>
 <section class="ab-panel" id="abPanel" aria-label="Trình phát sách nói">
   <div class="ab-title"><span>🎧 Sách nói Mộc Thư</span><span id="abType" style="font-size:10px;font-weight:400">MP3 / WAV</span></div>
   <p class="ab-notice" id="abNotice">Đang kiểm tra bản sách nói...</p>
   <div class="ab-player" id="abPlayer" hidden>
-    <audio id="abAudio" preload="metadata" playsinline></audio>
     <input class="ab-seek" id="abSeek" type="range" min="0" max="1000" value="0" aria-label="Tua thời gian nghe" />
     <div class="ab-time"><span id="abElapsed">00:00</span><span id="abSegment">Phần 1</span><span id="abDuration">00:00</span></div>
     <div class="ab-ctrls">
@@ -439,6 +512,8 @@
       <audio controls id="geminiAudio" preload="none" hidden aria-label="Phát đoạn đọc Gemini"></audio>
       <a id="geminiDownload" href="#" download="mocthu-gemini.wav" hidden>↓ Tải file âm thanh WAV</a>
     </section>
+    <section id="focusDock" aria-label="Điều khiển đọc sách" inert class="is-closed"><div class="focus-dock-top" id="focusDockTop"><span class="focus-dock-title" id="focusDockTitle"></span><button type="button" class="focus-dock-button" id="focusHide" aria-controls="focusDock" title="Ẩn điều khiển (H)">⌄ Ẩn</button></div><div id="focusDockBody"></div></section>
+    <button type="button" class="focus-dock-button" id="focusHandle" aria-controls="focusDock" aria-expanded="false" hidden>⌃ Điều khiển</button>
     <div class="reader-hint">Nhấn phím ← → hoặc chạm vào nút hai bên để lật trang · Vị trí đọc được lưu tự động</div>
     <button class="reader-admin-action" id="editCurrent" title="Chỉnh sửa cuốn sách" hidden aria-label="Chỉnh sửa cuốn sách"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4L16.5 3.5Z"/></svg><span>Chỉnh sửa sách này</span></button>
   </main>
@@ -481,14 +556,17 @@
     // Session is private and must not block the first public render.
     const sessionRequest=fetch('/api/session',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
     try {
+      const cached=await window.mocThuLibraryCached;delete window.mocThuLibraryCached;
+      if(cached){state.books=cached.books.map(normalizeBook);state.revision=cached.revision;state.libraryStatus='ready';renderLibrary();}
       const result=await window.mocThuLibraryRequest;delete window.mocThuLibraryRequest;
       if(result.error)throw result.error;
       const data=result.data;
       if(!Array.isArray(data?.books))throw Error('Dữ liệu máy chủ không hợp lệ');
-      state.books=data.books.map(normalizeBook);state.revision=data.revision;state.libraryStatus='ready';
-      renderLibrary();if(state.books[0])prefetchReader(state.books[0]);
+      const old=bookById(state.currentId);state.books=data.books.map(normalizeBook);state.revision=data.revision;state.libraryStatus='ready';
+      renderLibrary();if(old&&!$('#readerView').hidden){const fresh=bookById(old.id);if(!fresh)showLibrary();else if(fresh.content!==old.content)openBook(fresh.id);}
+      if(state.books[0]&&($('#readerView').hidden||state.currentId!==state.books[0].id))prefetchReader(state.books[0]);
     } catch(e) {
-      state.libraryStatus='error';renderLibrary();toast('Lỗi tải thư viện chung: '+e.message);
+      if(state.libraryStatus==='ready')toast('Đang dùng thư viện đã lưu; chưa kiểm tra được bản mới.');else{state.libraryStatus='error';renderLibrary();toast('Lỗi tải thư viện chung: '+e.message);}
     }
     const session=await sessionRequest;
     if(session?.server&&session.admin){
@@ -500,7 +578,7 @@
         state.books=next;state.revision=data.revision;state.libraryStatus='ready';state.admin=true;renderLibrary();
         if(old&&(!fresh||fresh.content!==old.content)){if(fresh)openBook(fresh.id);else location.reload();}
         if(!$('#readerView').hidden){$('#editCurrent').hidden=false;refreshAudiobookAdmin();}
-        if(state.books[0])prefetchReader(state.books[0]);
+        if(state.books[0]&&($('#readerView').hidden||state.currentId!==state.books[0].id))prefetchReader(state.books[0]);
       }catch(e){toast('Chưa tải được thư viện admin: '+e.message);}
     }
   }
@@ -777,6 +855,7 @@
   $('#geminiGenerate').addEventListener('click', generateGeminiDemo);
 
   function showLibrary() {
+    setImmersive(false,{layout:false,savePref:false});
     stopAudiobookForNavigation();
     clearGeminiAudio();
     ttsStop('Nhấn Nghe để đọc từ trang hiện tại.');
@@ -802,11 +881,12 @@
     clearGeminiAudio();
     ttsStop('Nhấn Nghe để đọc từ trang hiện tại.');
     const book=bookById(id); if (!book) return;
-    state.currentId=id; state.flipping=false;
+    state.currentId=id; state.flipping=false;state.pages=[];
     $('#libraryView').hidden=true; $('#readerView').hidden=false; $('#siteFooter').hidden=true; document.body.classList.add('reader-open');
     $('#libraryNav').classList.remove('active'); $('#continueNav').classList.add('active');
-    $('#readerBookTitle').textContent=book.title; $('#readerBookAuthor').textContent=book.author||'Khuyết danh';
+    $('#readerBookTitle').textContent=book.title; $('#readerBookAuthor').textContent=book.author||'Khuyết danh';$('#focusDockTitle').textContent=book.title;
     $('#editCurrent').hidden=!state.admin; updateGeminiPanel(); applyPrefs();
+    setImmersive(!isMobile()&&!!state.prefs.immersive,{layout:false,savePref:false});
     requestAnimationFrame(()=>{ repaginate(true); window.scrollTo({top:0,behavior:'instant'}); });
     loadAudiobook(id);
     // Recalculate pages after Literata has loaded, preventing clipped text.
@@ -901,18 +981,38 @@
     ['#nextSide','#nextPage'].forEach(x=>$(x).disabled=disabledNext);
     raRender();
   }
+  const readerAnchorKey='mocthu-reader-anchors-v1';
+  const readerAnchors=readJSON(readerAnchorKey,{});
+  const readerWordCount=p=>(p||[]).reduce((n,t)=>n+(t.match(/\S+/gu)||[]).length,0);
+  const anchorSignature=b=>String(b?.content?.length||0)+':'+String(b?.content||'').slice(0,64)+':'+String(b?.content||'').slice(-64);
   function repaginate(restore) {
     if(tts.active) ttsStop('Bố cục trang thay đổi. Bấm Nghe để đọc lại từ trang đang mở.');
     const b=bookById(state.currentId); if(!b||$('#readerView').hidden) return;
     const oldPage=restore?(state.progress[state.currentId]||0):state.pageIndex;
-    const wordCount=p=>(p||[]).reduce((n,t)=>n+(t.match(/\S+/gu)||[]).length,0);
-    const anchor=!restore&&state.pages.length?state.pages.slice(0,oldPage).reduce((n,p)=>n+wordCount(p),0):null;
+    const savedAnchor=readerAnchors[state.currentId];
+    const anchor=restore?(savedAnchor?.signature===anchorSignature(b)&&Number.isSafeInteger(savedAnchor.word)?savedAnchor.word:null):(state.pages.length?state.pages.slice(0,oldPage).reduce((n,p)=>n+readerWordCount(p),0):null);
     state.pages=paginate(b.content);
     let dest=oldPage;
-    if(anchor!==null){let n=0;dest=0;for(let i=0;i<state.pages.length;i++){dest=i;n+=wordCount(state.pages[i]);if(n>anchor)break;}}
+    if(anchor!==null){let n=0;dest=0;for(let i=0;i<state.pages.length;i++){dest=i;n+=readerWordCount(state.pages[i]);if(n>anchor)break;}}
     state.pageIndex=normalizeIndex(dest);renderSpread();
   }
-  function rememberProgress() { if (!state.currentId) return; state.progress[state.currentId]=state.pageIndex; save(KEYS.progress,state.progress); }
+  function rememberProgress() { if (!state.currentId) return; state.progress[state.currentId]=state.pageIndex; save(KEYS.progress,state.progress);readerAnchors[state.currentId]={signature:anchorSignature(bookById(state.currentId)),word:state.pages.slice(0,state.pageIndex).reduce((n,p)=>n+readerWordCount(p),0)};try{localStorage.setItem(readerAnchorKey,JSON.stringify(readerAnchors));}catch{} }
+  // Move existing controls, not the audio element, and keep the page dimensions fixed when hiding the dock.
+  const focusNodes=['backToShelf','readerTools','readerBottom','abPanel'].map(id=>{const el=$('#'+id),slot=document.createComment('home:'+id);el.before(slot);return {el,slot};});
+  function setDock(open){const dock=$('#focusDock'),handle=$('#focusHandle');dock.classList.toggle('is-closed',!open);dock.inert=!open;handle.hidden=open;handle.setAttribute('aria-expanded',String(open));}
+  function setImmersive(on,{layout=true,savePref=true}={}){
+    on=!!on&&!isMobile();const view=$('#readerView');if(layout&&state.flipping)return;
+    if(view.classList.contains('immersive')===on)return;
+    view.classList.toggle('immersive',on);document.body.classList.toggle('reader-immersive',on);
+    if(on){const top=$('#focusDockTop'),hide=$('#focusHide');top.prepend(focusNodes[0].el);top.insertBefore(focusNodes[1].el,hide);$('#focusDockBody').append(focusNodes[3].el,focusNodes[2].el);$('#focusDockTitle').textContent=$('#readerBookTitle').textContent;setDock(true);}
+    else{for(const {el,slot} of focusNodes)slot.after(el);setDock(false);$('#focusHandle').hidden=true;}
+    const btn=$('#focusToggle');btn.setAttribute('aria-pressed',String(on));btn.textContent=on?'⛶ Thu nhỏ':'⛶ Mở rộng';
+    if(savePref){state.prefs.immersive=on;save(KEYS.prefs,state.prefs);}
+    if(layout&&!view.hidden){repaginate(false);rememberProgress();window.scrollTo({top:0,behavior:'instant'});}
+  }
+  $('#focusToggle').addEventListener('click',()=>setImmersive(!$('#readerView').classList.contains('immersive')));
+  $('#focusHide').addEventListener('click',()=>{setDock(false);$('#focusHandle').focus();});
+  $('#focusHandle').addEventListener('click',()=>{setDock(true);$('#focusHide').focus();});
   function turn(direction,{auto=false,onComplete=null}={}) {
     if (state.flipping || $('#readerView').hidden) return false;
     const old=state.pageIndex, next=old+direction*step();
@@ -986,13 +1086,13 @@
     if(!await persistBooks(newBooks))return;
     closeModal();renderLibrary();toast(existing?'Đã lưu thay đổi!':'Đã tạo cuốn sách mới!');openBook(book.id);
     // When a book is edited, begin again at the first page to avoid stale positioning.
-    if(existing){state.progress[book.id]=0;save(KEYS.progress,state.progress);state.pageIndex=0;requestAnimationFrame(()=>repaginate(false));}
+    if(existing){delete readerAnchors[book.id];try{localStorage.setItem(readerAnchorKey,JSON.stringify(readerAnchors));}catch{}state.progress[book.id]=0;save(KEYS.progress,state.progress);state.pageIndex=0;requestAnimationFrame(()=>repaginate(false));}
   }
   async function deleteBook(id) {
     if(!state.admin)return;
     if(!confirm('Xóa cuốn sách này khỏi thư viện trên trình duyệt?'))return;
     const next=state.books.filter(b=>b.id!==id); if(!await persistBooks(next))return;
-    delete state.progress[id];save(KEYS.progress,state.progress);
+    delete readerAnchors[id];try{localStorage.setItem(readerAnchorKey,JSON.stringify(readerAnchors));}catch{}delete state.progress[id];save(KEYS.progress,state.progress);
     if(state.currentId===id){state.currentId=null;showLibrary();}
     closeModal();renderLibrary();toast('Đã xóa cuốn sách.');
   }
@@ -1008,7 +1108,7 @@
       const books=raw.slice(0,500).map((b,i)=>({id:String(b.id||('import-'+Date.now()+'-'+i)),title:b.title.slice(0,120),author:String(b.author||'Khuyết danh').slice(0,100),genre:String(b.genre||'Sách').slice(0,50),description:String(b.description||'').slice(0,220),cover:Math.min(5,Math.max(0,Number(b.cover)||0)),content:b.content})).map(normalizeBook);
       if(!confirm(`Nhập ${books.length} cuốn sách và thay thế thư viện hiện tại? Hãy xuất bản sao trước nếu cần.`))return;
       if(!await persistBooks(books))return;
-      state.progress={};save(KEYS.progress,{});state.currentId=null;closeModal();showLibrary();toast(`Đã nhập ${books.length} cuốn sách.`);
+      state.progress={};for(const id of Object.keys(readerAnchors))delete readerAnchors[id];try{localStorage.setItem(readerAnchorKey,JSON.stringify(readerAnchors));}catch{}save(KEYS.progress,{});state.currentId=null;closeModal();showLibrary();toast(`Đã nhập ${books.length} cuốn sách.`);
     } catch {toast('Không đọc được file JSON của thư viện.');}
   }
   // navigation & delegations
@@ -1082,6 +1182,10 @@
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!$('#modalBackdrop').hidden){closeModal();return;}
     if(!$('#modalBackdrop').hidden||$('#readerView').hidden||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;
+    if(e.key.toLowerCase()==='f'&&!isMobile()){e.preventDefault();setImmersive(!$('#readerView').classList.contains('immersive'));return;}
+    if(e.key==='Escape'&&$('#readerView').classList.contains('immersive')){setImmersive(false);return;}
+    if(e.key.toLowerCase()==='h'&&$('#readerView').classList.contains('immersive')){e.preventDefault();const open=$('#focusDock').classList.contains('is-closed');setDock(open);$(open?'#focusHide':'#focusHandle').focus();return;}
+    if(e.code==='Space'&&document.activeElement?.tagName!=='BUTTON'&&!$('#abPlayer').hidden){e.preventDefault();$('#abPlay').click();return;}
     if(e.key==='ArrowRight'){e.preventDefault();turn(1);}if(e.key==='ArrowLeft'){e.preventDefault();turn(-1);}
   });
   // iPhone Safari thường phát resize khi thanh địa chỉ / thanh công cụ tự ẩn.
@@ -1103,9 +1207,12 @@
       lastMobile = mobile;
       lastLayoutWidth = width;
       lastDesktopHeight = window.innerHeight;
-      if ($('#readerView').hidden || state.flipping) return;
+      if ($('#readerView').hidden) return;
+      if(state.flipping){if(breakpointChanged||widthChanged||desktopHeightChanged){lastMobile=!mobile;window.setTimeout(()=>window.dispatchEvent(new Event('resize')),1000);}return;}
       if (breakpointChanged || widthChanged || desktopHeightChanged) {
-        repaginate(breakpointChanged);
+        if(breakpointChanged&&mobile)setImmersive(false,{layout:false,savePref:false});
+        else if(breakpointChanged&&!mobile&&state.prefs.immersive)setImmersive(true,{layout:false,savePref:false});
+        repaginate(false);rememberProgress();
       }
     }, 200);
   });
@@ -1188,16 +1295,18 @@ function paintAudiobook(data){
   const progress=$('#abProgress');progress.hidden=!(data.status==='generating');progress.max=data.totalParts||1;progress.value=ab.parts.length;
   if(data.status==='generating')$('#abAdminStatus').textContent=`Đã lưu ${ab.parts.length}/${data.totalParts} đoạn trên server. Bấm Tạo giọng để tiếp tục.`;
   refreshAudiobookAdmin();
-  raLoad(data.readAlong);
+  raLoad(data.readAlong,data.cacheVersion?data:null);
 }
-// Memory-only prefetch, never stores book or cue payload in localStorage/IndexedDB.
+// Prefetch and version-checked public data cache; no MP3 or private responses.
 let readerPrefetch=null;
 const readerModules=()=>Promise.all([import('/readalong-core.js'),import('/readalong-local.js')]);
 async function readerRequest(book,fresh=false){
   const [,local]=await readerModules();const hash=await local.contentHash(book.content);
   const url='/api/audio?bookId='+encodeURIComponent(book.id)+'&reader=1&hash='+hash+(fresh?'&fresh=1':'');
-  const r=await fetch(url,{credentials:'omit',cache:fresh?'no-store':'default'});const data=await r.json().catch(()=>({}));
-  if(!r.ok)throw Error(data.error||'Không tải được dữ liệu đọc');return data;
+  if(fresh){const r=await fetch(url,{credentials:'omit',cache:'no-store'});const data=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(data.error||'Không tải được dữ liệu đọc'),{status:r.status});return data;}
+  const key='audio:'+book.id,cache=window.mocThuPublicCache,cached=await cache.get(key);
+  const valid=d=>typeof d?.cacheVersion==='string'&&Array.isArray(d.parts)&&d.readAlong?.hash===hash;
+  return cache.load(key,url,'cacheVersion',cached,valid);
 }
 function prefetchReader(book){
   if(!book||navigator.connection?.saveData)return;
@@ -1208,7 +1317,9 @@ async function getReaderInfo(book){
   let entry=readerPrefetch;readerPrefetch=null;
   if(entry?.id===book.id&&entry.content===book.content&&entry.fresh===state.admin&&Date.now()-entry.at<15000){const result=await entry.promise;if(result.data)return result.data;}
   try{return await readerRequest(book,state.admin);}catch(e){
-    // Deployment/large-book/temporary failure fallback uses the existing APIs.
+    // Never use a current audio for a stale book version.
+    if(e.status===409||e.status===404)throw e;
+    // Deployment/temporary failure fallback uses the existing APIs.
     return abGet('/api/audio?bookId='+encodeURIComponent(book.id));
   }
 }
@@ -1458,7 +1569,7 @@ $('#raFollow').addEventListener('change',()=>{localStorage.setItem(raFollowKey,$
 $('#raSeek').addEventListener('change',()=>{localStorage.setItem('mocthu-readalong-seek-v1',$('#raSeek').checked?'1':'0');renderSpread();});
 $('#raMode').addEventListener('change',()=>{localStorage.setItem('mocthu-readalong-mode-v1',$('#raMode').value);raClearMark();raTick(false);});
 $('#bookShell').addEventListener('click',e=>{const word=e.target.closest('.ra-word');if(!word||!$('#raSeek').checked||!raActive()||state.flipping||window.getSelection()?.toString())return;const r=ra.core.rowForToken(ra.rows,Number(word.dataset.raIndex));if(!r||!Number.isFinite(abAudio.duration))return;abAudio.currentTime=Math.min(abAudio.duration,r[1]/1000);saveAudioPosition();raTick(false);});
-async function raLoad(bundle=null){
+async function raLoad(bundle=null,publicInfo=null){
   const seq=++ra.seq,id=ab.bookId,url=ab.parts[0]?.url;ra.rows=[];ra.manifest=null;raClearMark();$('#raControls').hidden=true;
   $('#raAnalyze').disabled=!state.admin||!id||ab.mode!=='uploaded'||ab.status!=='ready'||!!ra.job;
   if(!id||ab.mode!=='uploaded'||ab.status!=='ready'||!url){$('#raReadStatus').textContent='';return;}
@@ -1469,12 +1580,13 @@ async function raLoad(bundle=null){
     if(m.status!=='ready'){ $('#raReadStatus').textContent=m.status==='stale'?'Audio hoặc nội dung đã thay đổi; cần nhận diện lại.':'Chưa có dữ liệu đọc đồng bộ. Dùng Studio v0.6 trên PC hoặc nhận diện trên web.';renderSpread();return;}
     const hash=await local.contentHash(bookById(id)?.content||'');if(!current())return;
     if(hash!==m.hash||m.audioUrl!==url||m.version!==core.SYNC_VERSION||core.wordsOf(bookById(id)?.content).length!==m.tokenCount)throw Error('Phiên bản sách/audio không khớp.');
-    const rows=[];const add=chunk=>{if(!core.validRows(chunk,m.tokenCount,m.durationMs,rows.at(-1)))throw Error('Timestamp không hợp lệ.');rows.push(...chunk);};
+    const loadedChunks=[];const rows=[];const add=chunk=>{if(!core.validRows(chunk,m.tokenCount,m.durationMs,rows.at(-1)))throw Error('Timestamp không hợp lệ.');rows.push(...chunk);loadedChunks.push(chunk);};
     if(Array.isArray(m.chunks)&&m.chunks.length===m.chunkCount){for(const chunk of m.chunks)add(chunk);}
     else{for(let part=0;part<m.chunkCount;part+=4){const pieces=await Promise.all(Array.from({length:Math.min(4,m.chunkCount-part)},(_,i)=>raGet(id,'&jobId='+encodeURIComponent(m.jobId)+'&part='+(part+i))));if(!current())return;for(const c of pieces)add(c.rows);}}
     if(!current())return;if(rows.length!==m.alignedCount)throw Error('Dữ liệu chưa đầy đủ.');if(abAudio.src===url&&Number.isFinite(abAudio.duration)&&Math.abs(abAudio.duration*1000-m.durationMs)>2500)throw Error('Thời lượng audio không khớp; hãy đồng bộ lại.');ra.rows=rows;const {chunks:discardChunks,...manifest}=m;ra.manifest=manifest;
+    if(publicInfo?.cacheVersion&&!state.admin&&!Array.isArray(m.chunks))window.mocThuPublicCache.put('audio:'+id,{...publicInfo,readAlong:{...manifest,chunks:loadedChunks}});
     $('#raControls').hidden=false;$('#raReadStatus').textContent=`Đọc đồng bộ thử nghiệm: ${rows.length.toLocaleString('vi-VN')}/${m.tokenCount.toLocaleString('vi-VN')} cụm chữ có timestamp (${Math.round(rows.length/m.tokenCount*100)}%).`;if(!state.flipping)renderSpread();if(raActive()&&!abAudio.paused)raLoop();
-  }catch(e){if(current()){$('#raReadStatus').textContent='Chưa tải được dữ liệu đồng bộ: '+e.message;ra.rows=[];renderSpread();}}
+  }catch(e){if(current()){if(publicInfo?.cacheVersion&&!state.admin)window.mocThuPublicCache.drop('audio:'+id);$('#raReadStatus').textContent='Chưa tải được dữ liệu đồng bộ: '+e.message;ra.rows=[];renderSpread();}}
 }
 async function raStart(file=null){
   if(!state.admin||!ab.bookId||ab.mode!=='uploaded'||ab.status!=='ready'||ra.job||ab.uploadJob||ab.generating||ab.cleanupBusy)return;

@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { isAdmin, sameOrigin, respond, booksTable } from '../lib/shared.js';
 import { audioSQL, ensureAudioTables, fetchBook, hashBook, splitBook, cleanBookId } from '../lib/audio.js';
 import { MAX_AUDIO_BYTES, AUDIO_TYPES, isUploadedPath, eligibleOldUpload } from '../lib/upload-policy.js';
-import {readerSnapshot,ensureSyncTables,missingRelation,publicHeaders} from '../lib/reader-fast.js';
+import {readerSnapshot,ensureSyncTables,missingRelation,publicHeaders,readerCacheVersion} from '../lib/reader-fast.js';
 const MODEL='gemini-3.8-flash-tts';
 const MAX_DAILY=40; // protective per-project cap; Google imposes its own smaller quotas.
 
@@ -56,10 +56,11 @@ export default async function handler(req,res){
     if(req.method==='GET'&&data.reader==='1'){
       if(typeof data.hash!=='string'||!/^([a-f0-9]{64})$/.test(data.hash))return respond(res,400,{error:'Phiên bản sách không hợp lệ.'});
       let bundle;
-      try{bundle=await readerSnapshot(sql,bookId,data.hash);}catch(e){if(!missingRelation(e))throw e;await booksTable();await ensureAudioTables(sql);await ensureSyncTables(sql);bundle=await readerSnapshot(sql,bookId,data.hash);}
+      try{bundle=await readerSnapshot(sql,bookId,data.hash,data.version!=='1');}catch(e){if(!missingRelation(e))throw e;await booksTable();await ensureAudioTables(sql);await ensureSyncTables(sql);bundle=await readerSnapshot(sql,bookId,data.hash,data.version!=='1');}
       if(!bundle)return respond(res,404,{error:'Không tìm thấy cuốn sách.'});
       if(bundle.status==='book-changed')return respond(res,409,{error:'Sách vừa thay đổi. Hãy tải lại thư viện.'});
-      return respond(res,200,bundle,publicHeaders(data));
+      const cacheVersion=readerCacheVersion(bundle);
+      return respond(res,200,data.version==='1'?{cacheVersion}:{...bundle,cacheVersion},publicHeaders(data));
     }
     await booksTable(); await ensureAudioTables(sql);
     const book=await fetchBook(sql,bookId);
