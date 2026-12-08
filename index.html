@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <meta name="theme-color" content="#eae7df" />
+  <meta name="theme-color" content="#f2efe9" />
   <title>Mộc Thư — Đọc và nghe sách</title>
   <script>
     // Only published reader data; never store audio bytes, session, drafts or progress here.
@@ -55,7 +55,9 @@
       --sans: 'Be Vietnam Pro', system-ui, sans-serif;
     }
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
+    html { scroll-behavior: smooth; background-color:var(--browser-bg,var(--bg)); }
+    /* v2.3.6: Safari 26 samples the page canvas; older browsers use theme-color. */
+    @media(max-width:760px) { html[data-browser-theme="dark"] { color-scheme:dark; } }
     body { margin: 0; color: var(--ink); font-family: var(--sans); background: var(--bg); -webkit-font-smoothing: antialiased; }
     button, input, textarea, select { font: inherit; }
     button { cursor: pointer; }
@@ -140,7 +142,7 @@
     .no-books { grid-column:1/-1; text-align:center; padding:45px; background:#fffdf9; border-radius:8px; }
     .footer { border-top:1px solid var(--line); color:#a0a095; padding:25px 0; font-size:10px; display:flex; justify-content:space-between; gap:20px; }
     /* reader */
-    body.reader-open { background:#dbdbd1; }
+    body.reader-open { background:var(--browser-bg,#dcddd6); }
     /* Thư viện có header, phòng đọc sách hoàn toàn không có header. */
     body.reader-open .site-header { display:none !important; }
     .reader-view { --page-bg:#fffaf0; --page-text:#373b33; --page-muted:#a49b87; --reader-bg:#dcddd6; --paper-shadow:rgba(35,32,27,.26); min-height:calc(100dvh - 78px); background:var(--reader-bg); color:var(--ink); transition:background .25s; padding-bottom:35px; }
@@ -857,13 +859,23 @@
   $('#geminiFromPage').addEventListener('click', takeGeminiTextFromPage);
   $('#geminiGenerate').addEventListener('click', generateGeminiDemo);
 
+  function syncBrowserTheme(inReader) {
+    const root=document.documentElement;
+    const theme=inReader?state.prefs.theme:'library';
+    const color=inReader?getComputedStyle($('#readerView')).getPropertyValue('--reader-bg').trim():getComputedStyle(root).getPropertyValue('--bg').trim();
+    if(!color)return;
+    if(root.style.getPropertyValue('--browser-bg')!==color)root.style.setProperty('--browser-bg',color);
+    root.dataset.browserTheme=theme;
+    const meta=$('meta[name="theme-color"]');
+    if(meta&&meta.content!==color)meta.content=color;
+  }
   function showLibrary() {
     setImmersive(false,{layout:false,savePref:false});
     stopAudiobookForNavigation();
     clearGeminiAudio();
     ttsStop('Nhấn Nghe để đọc từ trang hiện tại.');
     state.flipping=false; $('#readerView').hidden=true; updateGeminiPanel(); $('#libraryView').hidden=false; $('#siteFooter').hidden=false;
-    $('#editCurrent').hidden=true; document.body.classList.remove('reader-open');
+    $('#editCurrent').hidden=true; document.body.classList.remove('reader-open'); syncBrowserTheme(false);
     $('#siteHeader').classList.remove('header-hidden');
     $('#libraryNav').classList.add('active'); $('#continueNav').classList.remove('active');
     renderLibrary(); window.scrollTo({top:0,behavior:'instant'});
@@ -873,6 +885,7 @@
     state.prefs.font=Math.min(23,Math.max(14,Number(state.prefs.font)||17));
     state.prefs.brightness=Math.min(100,Math.max(45,Number(state.prefs.brightness)||100));
     $('#readerView').dataset.theme=state.prefs.theme;
+    syncBrowserTheme(!$('#readerView').hidden);
     $('#bookScene').style.setProperty('--reader-brightness',state.prefs.brightness/100);
     $('#readerView').style.setProperty('--reading-size',state.prefs.font+'px');
     $('#brightnessRange').value=state.prefs.brightness;
