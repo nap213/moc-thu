@@ -4,8 +4,8 @@ import { isAdmin, sameOrigin, respond, booksTable } from '../lib/shared.js';
 import { audioSQL, ensureAudioTables, fetchBook, hashBook, splitBook, cleanBookId } from '../lib/audio.js';
 import { MAX_AUDIO_BYTES, AUDIO_TYPES, isUploadedPath, eligibleOldUpload } from '../lib/upload-policy.js';
 import {readerSnapshot,ensureSyncTables,missingRelation,publicHeaders,readerCacheVersion} from '../lib/reader-fast.js';
-import {chapterCatalog,chapterModeId,isChapterId} from '../lib/chapters.js';
-import {formatSnapshot,BUNDLE_LIMIT} from '../lib/reader-fast.js';
+import {chapterCatalog,chapterModeId,chapterLayoutId,isChapterId} from '../lib/chapters.js';
+import {formatSnapshot,BUNDLE_LIMIT,MAX_BUNDLE_BYTES} from '../lib/reader-fast.js';
 const MODEL='gemini-3.8-flash-tts';
 const MAX_DAILY=40; // protective per-project cap; Google imposes its own smaller quotas.
 
@@ -55,6 +55,18 @@ export default async function handler(req,res){
     const bookId=data.bookId;
     if(!cleanBookId(bookId))return respond(res,400,{error:'Mã sách không hợp lệ.'});
     const sql=audioSQL();
+    if(req.method==='GET'&&data.legacyPrefix==='1'){
+      const book=await fetchBook(sql,bookId);if(!book||isChapterId(bookId))return respond(res,404,{error:'Không tìm thấy sách.'});
+      const catalog=await chapterCatalog(sql,book),clip=catalog.chapters.find(c=>c.legacy&&c.hash===data.hash&&c.id===data.clipId);
+      if(!catalog.enabled||!clip)return respond(res,409,{error:'Audio dài không còn khớp phần đầu sách.'});
+      const job=(await sql`SELECT * FROM mocthu_sync_jobs WHERE job_id=${clip.jobId} AND book_id=${bookId} AND audio_url=${clip.url} AND content_hash=${clip.hash} AND status='ready' AND version=1`)[0];
+      if(!job||Number(job.token_count)!==clip.end)return respond(res,409,{error:'Read Along cũ không còn khớp.'});
+      if(data.part!==undefined){const part=Number(data.part);if(data.jobId!==job.job_id||!Number.isSafeInteger(part)||part<0||part>=job.chunk_count)return respond(res,409,{error:'Timestamp đã đổi.'});const row=(await sql`SELECT rows FROM mocthu_sync_chunks WHERE job_id=${job.job_id} AND part=${part}`)[0];return row?respond(res,200,{rows:row.rows}):respond(res,404,{error:'Thiếu timestamp.'});}
+      const readAlong={status:'ready',hash:clip.hash,audioUrl:clip.url,jobId:job.job_id,durationMs:job.duration_ms,tokenCount:job.token_count,alignedCount:job.aligned_count,chunkCount:job.chunk_count,version:job.version};
+      const bundle={parts:[{url:clip.url}],readAlong};
+      if(job.aligned_count<=BUNDLE_LIMIT){const chunks=(await sql`SELECT rows FROM mocthu_sync_chunks WHERE job_id=${job.job_id} ORDER BY part` ).map(r=>r.rows);const full={...bundle,readAlong:{...readAlong,chunks}};if(chunks.length===job.chunk_count&&Buffer.byteLength(JSON.stringify(full),'utf8')<=MAX_BUNDLE_BYTES)return respond(res,200,full);}
+      return respond(res,200,bundle);
+    }
     if(req.method==='GET'&&data.chapters==='1'){
       const book=await fetchBook(sql,bookId);if(!book||isChapterId(bookId))return respond(res,404,{error:'Không tìm thấy sách.'});
       let catalog;try{catalog=await chapterCatalog(sql,book);}catch(e){if(!missingRelation(e))throw e;await ensureAudioTables(sql);await ensureSyncTables(sql);catalog=await chapterCatalog(sql,book);}
@@ -83,10 +95,19 @@ export default async function handler(req,res){
     if(!book)return respond(res,404,{error:'Không tìm thấy cuốn sách.'});
     if(req.method==='GET')return respond(res,200,await currentAudio(sql,bookId,book));
     const action=data.action;
+    if(action==='chapterLayout'){
+      if(isChapterId(bookId)||!['combined','separate','hybrid'].includes(data.layout))return respond(res,400,{error:'Bố cục không hợp lệ.'});
+      await ensureSyncTables(sql);const catalog=await chapterCatalog(sql,book);
+      if(catalog.enabled)return respond(res,409,{error:'Chuyển về audio toàn sách trước khi đổi bố cục.'});
+      if(data.layout==='hybrid'&&!catalog.legacyAvailable)return respond(res,409,{error:'Audio dài hoặc Read Along cũ không khớp phần đầu sách; chưa thể nối.'});
+      const id=chapterLayoutId(bookId);
+      await sql`INSERT INTO mocthu_audio_assets(book_id,mode,status,content_hash,total_parts) VALUES(${id},'chapter-layout','ready',${data.layout},0) ON CONFLICT(book_id) DO UPDATE SET mode='chapter-layout',content_hash=${data.layout},updated_at=now()`;
+      return respond(res,200,{ok:true});
+    }
     if(action==='chapterMode'){
       if(isChapterId(bookId)||typeof data.enabled!=='boolean')return respond(res,400,{error:'Chế độ không hợp lệ.'});
       await ensureSyncTables(sql);const catalog=await chapterCatalog(sql,book);
-      if(data.enabled&&!catalog.chapters.some(c=>c.status==='ready'))return respond(res,409,{error:'Cần ít nhất một chương có audio đúng phiên bản.'});
+      if(data.enabled&&(!catalog.chapters.length||catalog.chapters.some(c=>c.status!=='ready')))return respond(res,409,{error:'Cần audio đúng phiên bản cho tất cả chương hiện có trước khi bật.'});
       const modeId=chapterModeId(bookId);
       if(data.enabled)await sql`INSERT INTO mocthu_audio_assets(book_id,mode,status,content_hash,total_parts) VALUES(${modeId},'chapter-mode','ready','',0) ON CONFLICT(book_id) DO UPDATE SET mode='chapter-mode',status='ready',updated_at=now()`;
       else await sql`DELETE FROM mocthu_audio_assets WHERE book_id=${modeId} AND mode='chapter-mode'`;
