@@ -213,6 +213,7 @@
     .chapter-jumps .page-jump {min-width:0;}
     #chapterSelect {width:clamp(110px,20vw,240px);max-width:240px;text-overflow:ellipsis;}
     #chapterListen {min-height:38px;padding:6px 10px;border:1px solid var(--dock-border);border-radius:8px;background:var(--dock-bg);color:var(--page-text);font-size:12px;white-space:nowrap;}
+    #chapterUploadSelect {max-width:min(100%, 300px);width:100%;} #abSegment {max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     #chapterListen:disabled {opacity:.45;cursor:default;}
     @media(max-width:760px){.chapter-jumps{gap:8px;width:100%;}.chapter-jumps .page-jump{flex:1 1 0;flex-direction:column;gap:4px;align-items:stretch;text-align:center;}.chapter-jumps .page-jump select{width:100%;min-width:0;max-width:none;}#chapterListen{flex:0 0 auto;min-height:36px;}}
     .reader-hint { text-align:center; margin:17px auto 0; font-size:10px; color:#a2a8a0; }
@@ -481,7 +482,11 @@
   </div>
   <details id="abAdmin" class="ab-admin" hidden>
     <summary>⚙ Quản lý audio (chỉ Admin)</summary>
-    <p>Chọn một trong hai cách: tải file MP3/WAV lên, hoặc để Gemini tạo từng đoạn cho <b>toàn bộ sách</b> và lưu từng đoạn lên Vercel Blob.</p>
+    <details class="ab-admin" id="chapterAdmin" hidden><summary>Audio theo từng chương (thử nghiệm)</summary>
+    <p class="ab-notice">Chuẩn bị audio riêng, đồng bộ bằng Studio v0.8 rồi mới bật chế độ này. Bản audio toàn sách vẫn giữ nguyên.</p>
+    <div class="ab-admin-actions"><label>Chương <select id="chapterUploadSelect"></select></label><input id="chapterFile" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" aria-label="Audio chương"/><button type="button" id="chapterUpload">Tải audio chương</button></div>
+    <div class="ab-admin-actions"><button type="button" id="chapterAdminRefresh">Làm mới danh sách</button><button type="button" id="chapterModeToggle">Bật audio từng chương</button></div><p id="chapterAdminStatus" class="ab-notice" role="status"></p></details>
+    <div id="legacyAudioAdmin"><p>Chọn một trong hai cách: tải file MP3/WAV lên, hoặc để Gemini tạo từng đoạn cho <b>toàn bộ sách</b> và lưu từng đoạn lên Vercel Blob.</p>
     <div class="ab-admin-actions"><input id="abFile" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" aria-label="Chọn MP3 hoặc WAV" /><button id="abUpload" type="button">↑ Tải audio lên</button><button id="abCancelUpload" type="button" hidden>Hủy upload</button></div>
     <p class="ab-notice">MP3/WAV tối đa 1 GB (1.000 MB). Vẫn phụ thuộc dung lượng và hạn mức Vercel Blob.</p>
     <details class="ab-admin" id="raAdmin"><summary>Đọc đồng bộ audio — Studio / trình duyệt</summary>
@@ -496,7 +501,7 @@
     <div class="ab-admin-actions"><label>Giọng Gemini <select id="abVoice"><option value="Kore">Kore</option><option value="Aoede">Aoede</option><option value="Puck">Puck</option><option value="Charon">Charon</option></select></label><button id="abGenerate" type="button">✨ Tạo giọng cho toàn sách</button><button id="abStopGenerate" type="button" hidden>⏹ Dừng sau đoạn hiện tại</button></div>
     <progress id="abProgress" value="0" max="1" hidden></progress>
     <p id="abAdminStatus" class="ab-notice" role="status">Nếu đang tạo dở, bấm tạo lại để tiếp tục. Giữ trang này mở trong lúc xử lý.</p>
-    <p class="ab-notice">Khi chỉnh sửa nội dung sách, audio Gemini cũ sẽ được đánh dấu cần tạo lại. Upload file MP3 là cách ổn định nhất khi muốn nghe liên tục lúc khóa màn hình iPhone.</p>
+    <p class="ab-notice">Khi chỉnh sửa nội dung sách, audio Gemini cũ sẽ được đánh dấu cần tạo lại. Upload file MP3 là cách ổn định nhất khi muốn nghe liên tục lúc khóa màn hình iPhone.</p></div>
   </details>
 </section>
     <section class="tts-panel" id="ttsPanel" aria-label="Đọc sách bằng giọng nói">
@@ -1068,6 +1073,7 @@
   function updateChapterListen(){
     const button=$('#chapterListen'),list=state.chapters||[],value=$('#chapterSelect').value;
     const chapter=value===''?null:list[Number(value)];
+    if(ab.mode==='chapters'){const clip=ab.parts.find(c=>c.word===chapter?.word);button.hidden=!list.length;button.disabled=!clip?.url;button.title=clip?.url?'Phát từ đầu file audio của chương':'Chương chưa có audio';return;}
     const valid=!!(chapter&&ra.manifest&&ra.rows.length&&ab.mode==='uploaded'&&ab.bookId===state.currentId&&abAudio.src===ab.parts[0]?.url&&Number.isFinite(abAudio.duration)&&Math.abs(abAudio.duration*1000-ra.manifest.durationMs)<=2500);
     button.hidden=!list.length||!ra.manifest;
     button.disabled=!valid||!chapterCue(ra.rows,chapter);
@@ -1083,6 +1089,7 @@
     // Prevent auto-follow from immediately undoing a manual chapter-only jump.
     if(!listen&&!abAudio.paused&&$('#raFollow').checked){abAudio.pause();toast('Đã tạm dừng audio để chuyển chương.');}
     jumpSpread(Math.floor(page/step()),chapter.word);
+    if(listen&&ab.mode==='chapters'){const part=ab.parts.findIndex(c=>c.word===chapter.word&&c.url);if(part>=0)abSelectPart(part,0,true);return;}
     if(cue){try{ab.pendingSecond=0;abAudio.currentTime=cue[1]/1000;saveAudioPosition();raTick(false);abAudio.play().catch(()=>toast('Nhấn Phát để nghe chương.'));}catch{toast('Chưa thể tua audiobook.');}}
   }
   function repaginate(restore) {
@@ -1355,7 +1362,7 @@
   mobileHeaderMedia.addEventListener('change', updateReaderHeader);
 
 // ======= Sách nói lưu vĩnh viễn trên Vercel Blob + tiến độ trên Neon =======
-const ab={bookId:null,parts:[],mode:'none',status:'missing',part:0,pendingSecond:0,loading:false,generating:false,uploadJob:null,cleanupBusy:false,oldCursor:null,stop:false,revision:0,lastSave:0};
+const ab={bookId:null,parts:[],mode:'none',status:'missing',part:0,pendingSecond:0,loading:false,generating:false,uploadJob:null,cleanupBusy:false,oldCursor:null,stop:false,revision:0,lastSave:0,switching:false,chapterCatalog:null};
 const abAudio=$('#abAudio');
 const abDeviceKey='mocthu-audio-device-v1';
 let abDevice=localStorage.getItem(abDeviceKey);
@@ -1375,6 +1382,7 @@ async function abGet(url,opt={}){
 const abPost=(action,extra={})=>abGet('/api/audio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,bookId:ab.bookId,...extra})});
 function refreshAudiobookAdmin(){
   $('#abAdmin').hidden=!state.admin || $('#readerView').hidden;
+  $('#legacyAudioAdmin').hidden=ab.mode==='chapters';$('#chapterAdmin').hidden=!state.admin||(!(state.chapters||[]).length&&ab.mode!=='chapters');
   if(!state.admin){$('#abAdmin').open=false; if(ra.job)ra.job.controller.abort();}
   $('#raAnalyze').disabled=!state.admin||ab.mode!=='uploaded'||ab.status!=='ready'||!!ra.job||!!ab.uploadJob||ab.generating||ab.cleanupBusy;
 }
@@ -1384,12 +1392,13 @@ function stopAudiobookForNavigation(){
   $('#abOldList').replaceChildren();$('#abOldStatus').hidden=true;$('#abOldMore').hidden=true;ab.oldCursor=null;
   if(ab.bookId) saveAudioPosition(true);
   abAudio.pause();abAudio.removeAttribute('src');abAudio.load();
-  ab.revision++;ab.bookId=null;ab.parts=[];ab.part=0;ab.pendingSecond=0;
+  ab.revision++;ab.bookId=null;ab.parts=[];ab.part=0;ab.pendingSecond=0;ab.switching=false;ab.chapterCatalog=null;ab.mode='none';
   $('#abPlayer').hidden=true;
 }
 function paintAudiobook(data){
   ab.mode=data.mode;ab.status=data.status;ab.parts=Array.isArray(data.parts)?data.parts:[];
-  const ready=data.status==='ready' && ab.parts.length>0;
+  const ready=data.status==='ready' && ab.parts.some(p=>p.url);
+  if(ab.mode==='chapters'){$('#abType').textContent='Audio từng chương';$('#abNotice').textContent=ready?'Audio phát theo từng chương; dừng ở chương chưa có audio.':'Chưa có audio chương phù hợp.';$('#abPlayer').hidden=!ready;$('#abProgress').hidden=true;refreshAudiobookAdmin();updateChapterListen();return;}
   $('#abType').textContent=ab.mode==='uploaded'?'File MP3/WAV':ab.mode==='generated'?'Gemini TTS':'Chưa có audio';
   const notice=$('#abNotice');
   if(ready) notice.textContent='Bản nghe đã được lưu trên máy chủ. Khi quay lại, web sẽ khôi phục vị trí nghe của thiết bị này.';
@@ -1435,7 +1444,20 @@ async function loadAudiobook(bookId){
   try{
     const info=await getReaderInfo(bookById(bookId));
     if(ab.revision!==revision||ab.bookId!==bookId)return;
+    if(info.chapterMode){
+      const catalog=await loadChapterCatalog(bookId,state.admin);if(ab.revision!==revision||ab.bookId!==bookId)return;
+      if(!catalog.enabled)throw Error('Chế độ audio vừa đổi; hãy tải lại trang.');
+      paintAudiobook({mode:'chapters',status:'ready',parts:catalog.chapters});
+      let local=null;try{local=JSON.parse(localStorage.getItem(chapterPositionKey(bookId))||'null');}catch{}
+      const remote=await abGet('/api/audio-progress?chapter=1&bookId='+encodeURIComponent(bookId)+'&deviceId='+encodeURIComponent(abDevice)).catch(()=>null);
+      if(ab.revision!==revision||ab.bookId!==bookId)return;
+      const matching=p=>p&&ab.parts.findIndex(c=>c.id===p.chapterId&&c.url&&c.url===p.audioUrl)>=0;
+      const saved=matching(local)?local:matching(remote)?remote:null;
+      const index=saved?ab.parts.findIndex(c=>c.id===saved.chapterId):ab.parts.findIndex(c=>c.url);
+      if(index>=0)await abSelectPart(index,saved?.seconds||0,false);return;
+    }
     paintAudiobook(info);
+    if(state.admin&&(state.chapters||[]).length)loadChapterCatalog(bookId,true).catch(e=>{$('#chapterAdminStatus').textContent=e.message;});
     if(info.status!=='ready'||!info.parts?.length)return;
     let local=null;try{local=JSON.parse(localStorage.getItem(abLocalKey(bookId))||'null');}catch{}
     // Show player and Read Along immediately; preserve existing remote resume precedence.
@@ -1446,16 +1468,26 @@ async function loadAudiobook(bookId){
   }catch(e){if(ab.revision===revision)$('#abNotice').textContent='Không tải được audio: '+e.message;}
 }
 async function abSelectPart(index,second=0,autoplay=false){
-  if(!ab.parts[index])return;
-  const clip=ab.parts[index];ab.part=index;ab.pendingSecond=Math.max(0,second);
-  abAudio.pause();abAudio.src=clip.url;abAudio.playbackRate=Number($('#abRate').value)||1;
+  if(!ab.parts[index]?.url)return;
+  const clip=ab.parts[index];if(ab.mode==='chapters'&&!ab.switching)saveAudioPosition();
+  ab.switching=true;abAudio.pause();ab.part=index;ab.pendingSecond=Math.max(0,second);
+  if(ab.mode==='chapters')raReset();
+  abAudio.src=clip.url;abAudio.playbackRate=Number($('#abRate').value)||1;
   abAudio.load();
-  $('#abSegment').textContent=ab.parts.length>1?`Đoạn ${index+1}/${ab.parts.length}`:'Toàn bộ sách';
+  $('#abSegment').textContent=ab.mode==='chapters'?clip.label:ab.parts.length>1?`Đoạn ${index+1}/${ab.parts.length}`:'Toàn bộ sách';
+  if(ab.mode==='chapters'){raLoadChapter(clip);updateChapterListen();if(autoplay&&$('#raFollow').checked&&!state.flipping){const page=chapterPageAt(state.chapterOffsets,clip.word);if(page>=0)jumpSpread(Math.floor(page/step()),clip.word);}}
   $('#abPlay').textContent='▶ Phát';
   if(autoplay){try{await abAudio.play();}catch{$('#abNotice').textContent='Nhấn Phát để nghe đoạn tiếp theo (iOS có thể yêu cầu thao tác khi khóa màn hình).';}}
 }
 function saveAudioPosition(beacon=false){
-  if(!ab.bookId||!ab.parts.length)return;
+  if(!ab.bookId||!ab.parts.length||ab.switching)return;
+  if(ab.mode==='chapters'){
+    const c=ab.parts[ab.part];if(!c?.url||abAudio.src!==c.url)return;
+    const payload={chapter:'1',bookId:ab.bookId,deviceId:abDevice,chapterId:c.id,audioUrl:c.url,seconds:Math.max(0,Number(abAudio.currentTime)||0)};
+    try{localStorage.setItem(chapterPositionKey(ab.bookId),JSON.stringify(payload));}catch{}
+    const body=JSON.stringify(payload);if(beacon&&navigator.sendBeacon){navigator.sendBeacon('/api/audio-progress',new Blob([body],{type:'application/json'}));return;}
+    fetch('/api/audio-progress',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});return;
+  }
   const payload={bookId:ab.bookId,deviceId:abDevice,partNo:ab.part,seconds:Math.max(0,Number(abAudio.currentTime)||0)};
   try{localStorage.setItem(abLocalKey(ab.bookId),JSON.stringify(payload));}catch{}
   const body=JSON.stringify(payload);
@@ -1467,6 +1499,7 @@ abAudio.addEventListener('loadedmetadata',()=>{
     abAudio.currentTime=Math.min(ab.pendingSecond,Math.max(0,abAudio.duration-0.5));
     ab.pendingSecond=0;
   }
+  ab.switching=false;if(ab.mode==='chapters')saveAudioPosition();
   $('#abDuration').textContent=fmtTime(abAudio.duration);
   $('#abElapsed').textContent=fmtTime(abAudio.currentTime);
 });
@@ -1478,7 +1511,8 @@ abAudio.addEventListener('timeupdate',()=>{
 abAudio.addEventListener('play',()=>{$('#abPlay').textContent='⏸ Tạm dừng';});
 abAudio.addEventListener('pause',()=>{$('#abPlay').textContent='▶ Phát';saveAudioPosition();});
 abAudio.addEventListener('ended',async()=>{
-  if(ab.part+1<ab.parts.length){await abSelectPart(ab.part+1,0,true);saveAudioPosition();}
+  if(ab.part+1<ab.parts.length&&ab.parts[ab.part+1]?.url){await abSelectPart(ab.part+1,0,true);saveAudioPosition();}
+  else if(ab.mode==='chapters'&&ab.part+1<ab.parts.length){$('#abNotice').textContent='Chương tiếp theo chưa có audio.';saveAudioPosition();}
   else{$('#abPlay').textContent='▶ Nghe lại';saveAudioPosition();}
 });
 $('#abPlay').addEventListener('click',async()=>{
@@ -1491,8 +1525,8 @@ $('#abSeek').addEventListener('input',e=>{if(Number.isFinite(abAudio.duration))a
 async function abJump(delta){
   if(!Number.isFinite(abAudio.duration))return;
   let target=abAudio.currentTime+delta;
-  if(target<0 && ab.part>0){await abSelectPart(ab.part-1,0,true);return;}
-  if(target>=abAudio.duration && ab.part+1<ab.parts.length){await abSelectPart(ab.part+1,0,true);return;}
+  if(target<0 && ab.part>0&&ab.parts[ab.part-1]?.url){await abSelectPart(ab.part-1,0,!abAudio.paused);return;}
+  if(target>=abAudio.duration && ab.part+1<ab.parts.length&&ab.parts[ab.part+1]?.url){await abSelectPart(ab.part+1,0,!abAudio.paused);return;}
   abAudio.currentTime=Math.max(0,Math.min(target,Math.max(0,abAudio.duration-0.1)));saveAudioPosition();
 }
 $('#abBack').addEventListener('click',()=>abJump(-15));$('#abForward').addEventListener('click',()=>abJump(15));
@@ -1502,6 +1536,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)saveAudioPo
 window.addEventListener('pagehide',()=>saveAudioPosition(true));
 async function abRefresh(){
   if(!ab.bookId)return;
+  if(ab.mode==='chapters'){await loadChapterCatalog(ab.bookId,true);return;}
   const id=ab.bookId,rev=ab.revision;
   const info=await abGet('/api/audio?bookId='+encodeURIComponent(id));
   if(ab.bookId!==id||ab.revision!==rev)return;
@@ -1513,7 +1548,7 @@ const uploadMB=n=>(Math.max(0,n)/1_000_000).toLocaleString('vi-VN',{maximumFract
 function syncAudioControls(){
   const busy=Boolean(ab.uploadJob||ab.generating||ab.cleanupBusy||ra.job);
   $('#raAnalyze').disabled=busy||!state.admin||ab.mode!=='uploaded'||ab.status!=='ready';
-  for(const id of ['abUpload','abFile','abGenerate','abOldUploads','abOldMore'])$('#'+id).disabled=busy;
+  for(const id of ['abUpload','abFile','abGenerate','abOldUploads','abOldMore','chapterUpload','chapterFile','chapterUploadSelect','chapterModeToggle','chapterAdminRefresh'])$('#'+id).disabled=busy;
   $('#abCancelUpload').hidden=!ab.uploadJob||ab.uploadJob.committing;
   $('#abCancelUpload').disabled=Boolean(ab.uploadJob?.controller.signal.aborted);
   for(const btn of $('#abOldList').querySelectorAll('button'))btn.disabled=busy;
@@ -1626,7 +1661,7 @@ const raGet=(id,extra='')=>abGet('/api/readalong?bookId='+encodeURIComponent(id)
 const raPost=(id,action,data)=>abGet('/api/readalong',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bookId:id,action,...data})});
 function raClearMark(){for(const el of ra.marked)el.classList.remove('ra-mark');ra.marked=[];ra.last=-2;}
 function raReset(){ra.seq++;ra.rows=[];ra.manifest=null;ra.offsets=[];ra.pagesRef=null;raClearMark();$('#raControls').hidden=true;$('#raReadStatus').textContent='';$('#chapterListen').hidden=true;$('#chapterListen').disabled=true;if(ra.job)ra.job.controller.abort();}
-function raActive(){return !!(ra.rows.length&&ra.core&&($('#raEnabled').checked||$('#raFollow').checked||$('#raSeek').checked)&&(!Number.isFinite(abAudio.duration)||!ra.manifest||Math.abs(abAudio.duration*1000-ra.manifest.durationMs)<=2500)&&ab.mode==='uploaded'&&ab.bookId===state.currentId&&abAudio.src===ab.parts[0]?.url);}
+function raActive(){return !!(ra.rows.length&&ra.core&&($('#raEnabled').checked||$('#raFollow').checked||$('#raSeek').checked)&&(!Number.isFinite(abAudio.duration)||!ra.manifest||Math.abs(abAudio.duration*1000-ra.manifest.durationMs)<=2500)&&['uploaded','chapters'].includes(ab.mode)&&ab.bookId===state.currentId&&abAudio.src===ab.parts[ab.mode==='chapters'?ab.part:0]?.url);}
 function raRender(){
   raClearMark();if(!raActive())return;
   if(ra.pagesRef!==state.pages){ra.offsets=ra.core.pageOffsets(state.pages);ra.pagesRef=state.pages;}
@@ -1693,6 +1728,52 @@ async function raLoad(bundle=null,publicInfo=null){
     $('#raControls').hidden=false;updateChapterListen();$('#raReadStatus').textContent=`Đọc đồng bộ thử nghiệm: ${rows.length.toLocaleString('vi-VN')}/${m.tokenCount.toLocaleString('vi-VN')} cụm chữ có timestamp (${Math.round(rows.length/m.tokenCount*100)}%).`;if(!state.flipping)renderSpread();if(raActive()&&!abAudio.paused)raLoop();
   }catch(e){if(current()){if(publicInfo?.cacheVersion&&!state.admin)window.mocThuPublicCache.drop('audio:'+id);$('#raReadStatus').textContent='Chưa tải được dữ liệu đồng bộ: '+e.message;ra.rows=[];renderSpread();}}
 }
+const chapterPositionKey=id=>'mocthu-chapter-position-v1-'+id;
+async function loadChapterCatalog(bookId,fresh=false){
+  const book=bookById(bookId);if(!book)throw Error('Sách không tồn tại.');
+  const [,local]=await readerModules(),hash=await local.contentHash(book.content);
+  const url='/api/audio?chapters=1&bookId='+encodeURIComponent(bookId)+'&hash='+hash+(fresh?'&fresh=1':'');
+  const data=await abGet(url);if(data.hash!==hash||!Array.isArray(data.chapters))throw Error('Danh sách chương không khớp sách.');
+  if(ab.bookId===bookId){ab.chapterCatalog=data;if(state.admin){const select=$('#chapterUploadSelect'),old=select.value;select.replaceChildren(...data.chapters.map(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.label+' — '+(c.status==='ready'?(c.sync==='ready'?'đã đồng bộ':'có audio, chưa sync'):c.status==='stale'?'nội dung đã đổi':'chưa có audio');return o;}));if(data.chapters.some(c=>c.id===old))select.value=old;$('#chapterModeToggle').textContent=data.enabled?'Về audio toàn sách':'Bật audio từng chương';$('#chapterAdminStatus').textContent=data.chapters.length?'Audio: '+data.chapters.filter(c=>c.url).length+'/'+data.chapters.length+' chương.':'Không tìm được chương hoặc tiêu đề chương bị trùng.';}}
+  return data;
+}
+async function raLoadChapter(clip){
+  const seq=++ra.seq,id=ab.bookId,current=()=>seq===ra.seq&&ab.bookId===id&&ab.parts[ab.part]?.id===clip.id&&abAudio.src===clip.url;
+  ra.rows=[];ra.manifest=null;raClearMark();$('#raControls').hidden=true;$('#raReadStatus').textContent='Đang tải Read Along của chương…';
+  try{
+    const [core]=await readerModules();if(!current())return;ra.core=core;
+    const url='/api/audio?reader=1&bookId='+encodeURIComponent(clip.id)+'&hash='+clip.hash;
+    const key='audio:'+clip.id,cache=window.mocThuPublicCache,valid=d=>typeof d?.cacheVersion==='string'&&d.parts?.[0]?.url===clip.url&&d.readAlong?.hash===clip.hash;
+    const info=state.admin?await abGet(url+'&fresh=1'):await cache.load(key,url,'cacheVersion',await cache.get(key),valid);
+    if(!current())return;const m=info.readAlong;
+    if(!m||m.status!=='ready'){ $('#raReadStatus').textContent='Chương này chưa có Read Along đúng phiên bản.';renderSpread();return;}
+    if(info.parts?.[0]?.url!==clip.url||m.hash!==clip.hash||m.audioUrl!==clip.url||m.version!==core.SYNC_VERSION||m.tokenCount!==clip.end-clip.start)throw Error('Phiên bản chương/audio không khớp.');
+    const chunks=[],rows=[];const add=c=>{if(!core.validRows(c,m.tokenCount,m.durationMs,rows.at(-1)))throw Error('Timestamp không hợp lệ.');rows.push(...c);chunks.push(c);};
+    if(Array.isArray(m.chunks)&&m.chunks.length===m.chunkCount)m.chunks.forEach(add);
+    else for(let i=0;i<m.chunkCount;i+=4){const batch=await Promise.all(Array.from({length:Math.min(4,m.chunkCount-i)},(_,j)=>raGet(clip.id,'&jobId='+encodeURIComponent(m.jobId)+'&part='+(i+j))));if(!current())return;batch.forEach(x=>add(x.rows));}
+    if(!current())return;if(rows.length!==m.alignedCount)throw Error('Thiếu timestamp.');
+    if(Number.isFinite(abAudio.duration)&&Math.abs(abAudio.duration*1000-m.durationMs)>2500)throw Error('Thời lượng audio không khớp.');
+    ra.rows=rows.map(([i,a,b])=>[i+clip.start,a,b]);const {chunks:unused,...manifest}=m;ra.manifest=manifest;
+    if(!state.admin&&!Array.isArray(m.chunks))cache.put(key,{...info,readAlong:{...manifest,chunks}});
+    $('#raControls').hidden=false;$('#raReadStatus').textContent='Read Along '+clip.label+': '+Math.round(rows.length/m.tokenCount*100)+'% cụm chữ có timestamp.';if(!state.flipping)renderSpread();if(!abAudio.paused)raLoop();
+  }catch(e){if(current()){ra.rows=[];ra.manifest=null;$('#raReadStatus').textContent='Không tải được Read Along: '+e.message;renderSpread();}}
+}
+$('#chapterAdminRefresh').addEventListener('click',()=>{if(ab.bookId&&state.admin)loadChapterCatalog(ab.bookId,true).catch(e=>{$('#chapterAdminStatus').textContent=e.message;});});
+$('#chapterUpload').addEventListener('click',async()=>{
+  const c=ab.chapterCatalog?.chapters.find(x=>x.id===$('#chapterUploadSelect').value),file=$('#chapterFile').files?.[0];if(!state.admin||!c||ab.uploadJob||ab.generating||ab.cleanupBusy||ra.job)return;
+  if(!file||! /\.(mp3|wav)$/i.test(file.name)||file.size<=0||file.size>AUDIO_UPLOAD_LIMIT){$('#chapterAdminStatus').textContent='Chọn MP3/WAV tối đa 1 GB.';return;}
+  if(c.url&&!confirm('Thay audio của riêng '+c.label+'? Read Along chương này sẽ cần đồng bộ lại.'))return;
+  const id=ab.bookId,job={bookId:id,revision:ab.revision,controller:new AbortController(),committing:false};ab.uploadJob=job;syncAudioControls();
+  const visible=()=>ab.bookId===id&&ab.revision===job.revision;const status=t=>{if(visible())$('#chapterAdminStatus').textContent=t;};status('Đang upload chương…');
+  try{const {uploadAudioToBlob}=await import('/audio-upload-client.js');const blob=await uploadAudioToBlob(c.id,file,{signal:job.controller.signal,onProgress:e=>status('Đang upload '+Math.round((Number(e.loaded)||0)*100/file.size)+'%')});if(job.controller.signal.aborted)return;job.committing=true;await abPost('confirmUpload',{bookId:c.id,url:blob.url,expectedHash:c.hash});if(visible()){await loadChapterCatalog(id,true);$('#chapterFile').value='';status('Đã upload. Đồng bộ chương trong Studio v0.8, sau đó mở lại sách để cập nhật trình phát.');}}
+  catch(e){status('Upload chương: '+e.message);}finally{if(ab.uploadJob===job)ab.uploadJob=null;syncAudioControls();}
+});
+$('#chapterModeToggle').addEventListener('click',async()=>{
+  const c=ab.chapterCatalog,id=ab.bookId;if(!state.admin||!id||!c||ab.uploadJob||ab.generating||ab.cleanupBusy||ra.job)return;
+  if(!confirm(c.enabled?'Về bản audio toàn sách? Audio từng chương vẫn được giữ.':'Bật audio theo chương cho người đọc? Các chương thiếu audio sẽ không phát được.'))return;
+  $('#chapterModeToggle').disabled=true;
+  try{await abPost('chapterMode',{enabled:!c.enabled});if(ab.bookId!==id)return;stopAudiobookForNavigation();await window.mocThuPublicCache.drop('audio:'+id);readerPrefetch=null;await loadAudiobook(id);}catch(e){$('#chapterAdminStatus').textContent=e.message;}finally{syncAudioControls();}
+});
 async function raStart(file=null){
   if(!state.admin||!ab.bookId||ab.mode!=='uploaded'||ab.status!=='ready'||ra.job||ab.uploadJob||ab.generating||ab.cleanupBusy)return;
   const id=ab.bookId,url=ab.parts[0]?.url,text=bookById(id)?.content||'',rev=ab.revision;
