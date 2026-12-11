@@ -4,6 +4,8 @@ import { isAdmin, sameOrigin, respond, booksTable } from '../lib/shared.js';
 import { audioSQL, ensureAudioTables, fetchBook, hashBook, splitBook, cleanBookId } from '../lib/audio.js';
 import { MAX_AUDIO_BYTES, AUDIO_TYPES, isUploadedPath, eligibleOldUpload } from '../lib/upload-policy.js';
 import {readerSnapshot,ensureSyncTables,missingRelation,publicHeaders,readerCacheVersion} from '../lib/reader-fast.js';
+import {chapterCatalog,chapterModeId,isChapterId} from '../lib/chapters.js';
+import {formatSnapshot,BUNDLE_LIMIT} from '../lib/reader-fast.js';
 const MODEL='gemini-3.8-flash-tts';
 const MAX_DAILY=40; // protective per-project cap; Google imposes its own smaller quotas.
 
@@ -53,6 +55,20 @@ export default async function handler(req,res){
     const bookId=data.bookId;
     if(!cleanBookId(bookId))return respond(res,400,{error:'Mã sách không hợp lệ.'});
     const sql=audioSQL();
+    if(req.method==='GET'&&data.chapters==='1'){
+      const book=await fetchBook(sql,bookId);if(!book||isChapterId(bookId))return respond(res,404,{error:'Không tìm thấy sách.'});
+      let catalog;try{catalog=await chapterCatalog(sql,book);}catch(e){if(!missingRelation(e))throw e;await ensureAudioTables(sql);await ensureSyncTables(sql);catalog=await chapterCatalog(sql,book);}
+      if(data.hash&&data.hash!==catalog.hash)return respond(res,409,{error:'Sách vừa thay đổi.'});
+      return respond(res,200,catalog,publicHeaders(data));
+    }
+    if(req.method==='GET'&&data.reader==='1'&&isChapterId(bookId)){
+      const book=await fetchBook(sql,bookId);if(!book)return respond(res,404,{error:'Chương không tồn tại.'});
+      const hash=hashBook(book);if(data.hash!==hash)return respond(res,409,{error:'Chương vừa thay đổi.'});
+      const read=async()=> (await sql`SELECT to_jsonb(a) AS asset,to_jsonb(j) AS job,CASE WHEN ${data.version!=='1'}::boolean AND j.aligned_count<=${BUNDLE_LIMIT} THEN (SELECT jsonb_agg(c.rows ORDER BY c.part) FROM mocthu_sync_chunks c WHERE c.job_id=j.job_id) ELSE NULL END AS chunks FROM mocthu_audio_assets a LEFT JOIN LATERAL (SELECT * FROM mocthu_sync_jobs WHERE book_id=a.book_id AND audio_url=a.uploaded_url AND content_hash=${hash} AND status='ready' AND version=1 ORDER BY published_at DESC,job_id DESC LIMIT 1) j ON TRUE WHERE a.book_id=${bookId} AND a.content_hash=${hash}`)[0];
+      let row;try{row=await read();}catch(e){if(!missingRelation(e))throw e;await ensureAudioTables(sql);await ensureSyncTables(sql);row=await read();}
+      const bundle=formatSnapshot({book,...row},hash),cacheVersion=readerCacheVersion(bundle);
+      return respond(res,200,data.version==='1'?{cacheVersion}:{...bundle,cacheVersion},publicHeaders(data));
+    }
     if(req.method==='GET'&&data.reader==='1'){
       if(typeof data.hash!=='string'||!/^([a-f0-9]{64})$/.test(data.hash))return respond(res,400,{error:'Phiên bản sách không hợp lệ.'});
       let bundle;
@@ -67,6 +83,16 @@ export default async function handler(req,res){
     if(!book)return respond(res,404,{error:'Không tìm thấy cuốn sách.'});
     if(req.method==='GET')return respond(res,200,await currentAudio(sql,bookId,book));
     const action=data.action;
+    if(action==='chapterMode'){
+      if(isChapterId(bookId)||typeof data.enabled!=='boolean')return respond(res,400,{error:'Chế độ không hợp lệ.'});
+      await ensureSyncTables(sql);const catalog=await chapterCatalog(sql,book);
+      if(data.enabled&&!catalog.chapters.some(c=>c.status==='ready'))return respond(res,409,{error:'Cần ít nhất một chương có audio đúng phiên bản.'});
+      const modeId=chapterModeId(bookId);
+      if(data.enabled)await sql`INSERT INTO mocthu_audio_assets(book_id,mode,status,content_hash,total_parts) VALUES(${modeId},'chapter-mode','ready','',0) ON CONFLICT(book_id) DO UPDATE SET mode='chapter-mode',status='ready',updated_at=now()`;
+      else await sql`DELETE FROM mocthu_audio_assets WHERE book_id=${modeId} AND mode='chapter-mode'`;
+      return respond(res,200,{enabled:data.enabled});
+    }
+    if(isChapterId(bookId)&&!['confirmUpload','listOldUploads','deleteOldUpload'].includes(action))return respond(res,400,{error:'Chương chỉ hỗ trợ file MP3/WAV upload.'});
     if(action==='start'){
       if(!process.env.GEMINI_API_KEY || !process.env.BLOB_READ_WRITE_TOKEN)return respond(res,503,{error:'Chưa cấu hình GEMINI_API_KEY hoặc BLOB_READ_WRITE_TOKEN'});
       const hash=hashBook(book); const parts=splitBook(book.content);if(!parts.length)return respond(res,400,{error:'Sách trống.'});
@@ -113,6 +139,7 @@ export default async function handler(req,res){
       return respond(res,200,await currentAudio(sql,bookId,book));
     }
     if(action==='confirmUpload'){
+      if(isChapterId(bookId)&&data.expectedHash!==hashBook(book))return respond(res,409,{error:'Nội dung chương đã đổi trong lúc upload. Kiểm tra lại file trước khi tải lên.'});
       if(!process.env.BLOB_READ_WRITE_TOKEN)return respond(res,503,{error:'Vercel Blob chưa cấu hình.'});
       const url=String(data.url||'');
       let pathname;
