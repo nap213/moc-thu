@@ -406,30 +406,41 @@
     }
 
   </style>
+<link rel="stylesheet" href="/forest.css?v=240b3">
 </head>
 <body>
   <header class="site-header" id="siteHeader">
     <div class="header-inner shell">
       <button class="brand" id="homeBrand" aria-label="Về thư viện">
         <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 5c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Z"/><path d="M12 5v14"/></svg></span>
-        <span><span class="brand-name">mộc thư.</span><span class="brand-sub">a little reading corner</span></span>
+        <span><span class="brand-name">Mộc Thư</span><span class="brand-sub">a little reading corner</span></span>
       </button>
       <nav class="head-links" aria-label="Điều hướng chính">
-        <button class="nav-text active" id="libraryNav">Thư viện</button>
+        <button class="nav-text active" id="startNav">Trang chủ</button>
+        <button class="nav-text" id="libraryNav">Thư viện</button>
+        <button class="nav-text" id="personalNav">Cá nhân</button>
+      </nav>
+      <div class="account"><button id="night" aria-label="Đổi giao diện"></button>
         <button class="nav-text" id="continueNav">Đọc tiếp</button>
         <button class="admin-chip" id="adminButton"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/></svg><span id="adminButtonText">Đăng nhập Admin</span></button>
-      </nav>
+      </div>
     </div>
   </header>
 
   <main class="landing shell" id="libraryView">
-    <div class="eyebrow">Một không gian dành cho những câu chuyện</div>
-    <section class="welcome"><h1>Chạm vào trang sách.<br/><em>Lạc vào thế giới.</em></h1><p>Nơi mỗi câu chữ đều có thời gian để thở. Chọn một cuốn sách, thả mình vào những trang giấy và đọc theo cách bạn thích.</p></section>
-    <section class="featured" aria-label="Sách nổi bật">
-      <div class="feature-text"><span class="feature-label">Lời mời từ thư viện</span><h2 id="featuredTitle">Một hành trình bắt đầu từ trang đầu tiên.</h2><p id="featuredDesc">Khám phá câu chuyện đang chờ bạn, từng trang một.</p><button class="button-cream" id="featuredRead" hidden>Bắt đầu đọc <span aria-hidden="true">↗</span></button></div>
-      <div class="feature-visual"><div class="feature-circles"></div><div class="hero-book" id="featuredCover"></div></div>
+    <h1 id="resumeHeading">Đọc tiếp</h1>
+    <section class="resume">
+      <button id="featuredCover" aria-label="Chi tiết sách"></button>
+      <div class="intro">
+        <button id="featuredTitle"></button><p id="featuredDesc"></p>
+        <div id="readingMeter" hidden><progress max="100"></progress><span></span></div>
+        <div class="actions"><button id="featuredRead" class="forestBtn" hidden>Đọc tiếp</button>
+        <button id="featuredListen" class="forestBtn" aria-label="Nghe sách" hidden></button></div>
+      </div>
     </section>
-    <div class="shelf-header"><div><div class="eyebrow">Tủ sách riêng</div><h2>Những cuốn sách của bạn</h2></div><div style="display:flex;gap:14px;align-items:center"><span class="book-count" id="bookCount"></span><button class="outline-btn" id="newBookTop" hidden><span aria-hidden="true">＋</span> Thêm sách</button></div></div>
+    <div class="shelf-header"><div><div class="eyebrow">Tủ sách riêng</div><h2>Kệ sách</h2></div><div style="display:flex;gap:14px;align-items:center"><span class="book-count" id="bookCount"></span><button class="outline-btn" id="newBookTop" hidden><span aria-hidden="true">＋</span> Thêm sách</button></div></div>
+    <input id="bookSearch" type="search" placeholder="Tìm tên sách, tác giả, thể loại…" aria-label="Tìm sách" hidden>
+    <p id="noMatch" hidden>Không tìm thấy sách.</p>
     <section class="shelf-grid" id="booksGrid" aria-label="Danh sách sách"></section>
   </main>
 
@@ -438,6 +449,8 @@
       <button class="back-btn" id="backToShelf"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 18-6-6 6-6"/></svg> Thư viện</button>
       <div class="reader-title-block"><div class="reader-book-name" id="readerBookTitle"></div><div class="reader-book-by" id="readerBookAuthor"></div></div>
       <div class="read-tools" id="readerTools">
+        <button class="tool-btn" id="typeMenu" aria-label="Tùy chỉnh trang đọc">Aa</button>
+        <button class="tool-btn" id="saveMark" aria-label="Đánh dấu trang"></button>
         <div class="tool-group" aria-label="Màu nền đọc">
           <button class="tool-btn is-active" data-theme-choice="light" title="Nền sáng" aria-label="Nền sáng">☀</button>
           <button class="tool-btn" data-theme-choice="sepia" title="Nền giấy ấm" aria-label="Nền giấy ấm">◐</button>
@@ -466,9 +479,10 @@
       </div>
     </div>
 
+<div id="readingLine"></div>
 <audio id="abAudio" preload="metadata" playsinline></audio>
 <section class="ab-panel" id="abPanel" aria-label="Trình phát sách nói">
-  <div class="ab-title"><span>🎧 Sách nói Mộc Thư</span><span id="abType" style="font-size:10px;font-weight:400">MP3 / WAV</span></div>
+  <div class="ab-title"><button class="forestBtn" id="expandAudio">Sách nói</button><span id="abType" style="font-size:10px;font-weight:400">MP3 / WAV</span></div>
   <p class="ab-notice" id="abNotice">Đang kiểm tra bản sách nói...</p>
   <div class="ab-player" id="abPlayer" hidden>
     <input class="ab-seek" id="abSeek" type="range" min="0" max="1000" value="0" aria-label="Tua thời gian nghe" />
@@ -477,14 +491,14 @@
       <button id="abBack" type="button" aria-label="Lùi 15 giây">↶ 15</button>
       <button id="abPlay" class="ab-play" type="button">▶ Phát</button>
       <button id="abForward" type="button" aria-label="Tua 15 giây">15 ↷</button>
-      <label>Tốc độ <select id="abRate"><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select></label>
+      <label>Tốc độ <select id="abRate"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option><option value="2.5">2.5×</option></select></label>
     </div>
     <div id="raControls" class="ab-admin-actions" hidden><label><input id="raEnabled" type="checkbox"> Đọc đồng bộ (Read Along)</label><label><input id="raFollow" type="checkbox"> Tự lật trang</label><label><input id="raSeek" type="checkbox"> Chạm chữ để tua</label><label>Highlight <select id="raMode"><option value="word">Từng chữ</option><option value="sentence">Theo câu</option></select></label></div>
     <p id="raReadStatus" class="ab-notice" role="status"></p>
   </div>
   <details id="abAdmin" class="ab-admin" hidden>
     <summary>⚙ Quản lý audio (chỉ Admin)</summary>
-    <details class="ab-admin" id="chapterAdmin" open><summary>Audio theo từng chương (Beta 2)</summary>
+    <details class="ab-admin" id="chapterAdmin" open><summary>Audio theo từng chương (Beta 3)</summary>
     <p class="ab-notice">Upload riêng từng chương; mặc định lời mở đầu đi cùng chương 1. Phát nối tiếp với 5 giây nghỉ. Audio toàn sách giữ nguyên.</p>
     <div class="ab-admin-actions"><label>Bố cục <select id="chapterLayout"><option value="combined">Lời mở đầu + chương 1</option><option value="separate">Lời mở đầu riêng</option><option value="hybrid">Nối audio dài hiện có + chương mới</option></select></label><button type="button" id="chapterLayoutSave">Áp dụng bố cục</button></div><div id="chapterStatusList" class="ab-notice"></div>
     <div class="ab-admin-actions"><label>Chương <select id="chapterUploadSelect"></select></label><input id="chapterFile" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" aria-label="Audio chương"/><button type="button" id="chapterUpload">Tải audio chương</button></div>
@@ -541,6 +555,17 @@
     <button class="reader-admin-action" id="editCurrent" title="Chỉnh sửa cuốn sách" hidden aria-label="Chỉnh sửa cuốn sách"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4L16.5 3.5Z"/></svg><span>Chỉnh sửa sách này</span></button>
   </main>
 
+  <div id="mini" hidden>
+    <button id="openMini"><span id="miniArt"></span><span><b></b><small></small></span></button>
+    <button data-audio="abBack" aria-label="Lùi 15 giây"></button>
+    <button data-audio="abPlay" aria-label="Phát hoặc tạm dừng"></button>
+    <button data-audio="abForward" aria-label="Tiến 15 giây"></button>
+    <button id="miniSpeed" aria-label="Tốc độ"></button>
+    <button id="foldMini" aria-label="Thu gọn"></button>
+    <progress max="1000"></progress>
+  </div>
+  <button id="unfold" class="forestBtn" hidden aria-label="Mở thanh nghe"></button>
+  <dialog id="sheet"></dialog>
   <footer class="footer shell" id="siteFooter"><span>© Mộc Thư — Một chốn bình yên giữa những con chữ.</span><span>Made for stories, made for you ✦</span></footer>
   <div class="modal-backdrop" id="modalBackdrop" hidden><div class="modal" id="modalContainer" role="dialog" aria-modal="true" aria-labelledby="modalHeading"></div></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -622,15 +647,20 @@
   const isMobile = () => window.matchMedia('(max-width:760px)').matches;
   const step = () => isMobile()?1:2;
   function save(key,value) { try { localStorage.setItem(key,JSON.stringify(value)); return true; } catch { toast('Bộ nhớ trình duyệt đã đầy. Hãy xuất bản sao sách ra file JSON.'); return false; } }
-  let toastTimer;
+  let toastTimer, tapSerial=0, browsing=false;
   function toast(message) { const el=$('#toast'); el.textContent=message; el.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),2900); }
+  function artwork(book){
+    const i=Number(book.cover);
+    return '/cover-'+(Number.isInteger(i)&&i>=0&&i<6?i:0)+'.webp';
+  }
   function coverHTML(book) {
-    const [c1,c2]=COVERS[Number(book.cover)%COVERS.length]||COVERS[0];
-    return `<div class="cover-mock" style="--c1:${c1};--c2:${c2};height:100%"><div class="cover-art"><svg viewBox="0 0 54 54" fill="none" stroke="currentColor"><path d="M27 6v42M6 27h42M12 12l30 30M42 12L12 42" opacity=".38"/><circle cx="27" cy="27" r="14"/><path d="M27 15c-5 6-6 18 0 24 6-6 5-18 0-24Z"/><circle cx="27" cy="27" r="5"/></svg></div><span class="cover-title">${escapeHTML(book.title)}</span><span class="cover-author">${escapeHTML(book.author||'Khuyết danh')}</span></div>`;
+    return `<span class="jacket" style="background-image:url(${artwork(book)});color:${Number(book.cover)===2?'#ffedcd':'#173f35'}"><strong>${escapeHTML(book.title)}</strong><small>${escapeHTML(book.author||'Mộc Thư')}</small></span>`;
   }
   function bookTeaserPages(book) { return Math.max(1,Math.ceil((book.content||'').length/800)); }
   function renderLibrary() {
-    const featured=state.books[0];
+    const featured=resumeBook();
+    $('#featuredListen').hidden=$('#readingMeter').hidden=!featured;
+    $('#resumeHeading').textContent=featured&&readerAnchors[featured.id]?'Đọc tiếp':'Sách nổi bật';
     if(state.libraryStatus!=='ready'){
       const loading=state.libraryStatus==='loading';
       $('#bookCount').textContent=loading?'Đang tải…':'Chưa kết nối';
@@ -645,7 +675,14 @@
     $('#newBookTop').hidden=!state.admin;
     if (featured) {
       $('#featuredTitle').textContent=featured.title;
-      $('#featuredDesc').textContent=featured.description||'Một câu chuyện đang chờ bạn khám phá từng trang.';
+      const anchor=readerAnchors[featured.id];
+      const word=anchor?.signature===anchorSignature(featured)?anchor.word:0;
+      const chapter=chapterAnchors(featured.content).find(c=>word>=c.word&&word<c.end);
+      $('#featuredDesc').textContent=chapter?.label||featured.author||featured.genre;
+      const pct=Math.min(100,Math.round(100*word/Math.max(1,readerWordCount([featured.content]))));
+      $('#readingMeter progress').value=pct;$('#readingMeter span').textContent=pct+'%';
+      $('#featuredRead').innerHTML=icon('book')+(word?'Đọc tiếp':'Đọc sách');
+      $('.resume').style.setProperty('--art','url('+artwork(featured)+')');
       $('#featuredRead').hidden=false;
       $('#featuredCover').innerHTML=coverHTML(featured);
       $('#featuredCover').style.setProperty('--c1',COVERS[Number(featured.cover)%COVERS.length]?.[0]||COVERS[0][0]);
@@ -656,11 +693,12 @@
       $('#featuredCover').innerHTML='';
     }
     $('#booksGrid').innerHTML=state.books.length ? state.books.map(book=>`
-      <article class="book-item"><div class="cover-slot"><div class="library-cover">${coverHTML(book)}</div></div>
+      <article class="book-item"><button class="detailCover" data-detail="${escapeHTML(book.id)}" aria-label="Chi tiết ${escapeHTML(book.title)}">${coverHTML(book)}</button>
       <div class="book-meta"><span class="book-genre">${escapeHTML(book.genre||'Sách')}</span><span class="book-pages">~${bookTeaserPages(book)} trang</span></div>
       <span class="book-title">${escapeHTML(book.title)}</span><span class="book-by">${escapeHTML(book.author||'Khuyết danh')}</span>
       <button class="read-btn" data-open-id="${escapeHTML(book.id)}">${state.progress[book.id]>0?'Đọc tiếp':'Mở sách'} <span>↗</span></button></article>`).join('')
       : `<div class="no-books"><h2>Thư viện còn trống</h2><p>Đăng nhập admin và tạo cuốn sách đầu tiên nhé.</p></div>`;
+    filterShelf();paintMini();
     $('#adminButtonText').textContent=state.admin?'Quản lý Admin':'Đăng nhập Admin';
     updateGeminiPanel();
   }
@@ -895,7 +933,7 @@
     state.flipping=false; $('#readerView').hidden=true; updateGeminiPanel(); $('#libraryView').hidden=false; $('#siteFooter').hidden=false;
     $('#editCurrent').hidden=true; document.body.classList.remove('reader-open'); syncBrowserTheme(false);
     $('#siteHeader').classList.remove('header-hidden');
-    $('#libraryNav').classList.add('active'); $('#continueNav').classList.remove('active');
+    shelf(false); $('#continueNav').classList.remove('active');
     renderLibrary(); window.scrollTo({top:0,behavior:'instant'});
   }
   function applyPrefs() {
@@ -903,6 +941,7 @@
     state.prefs.font=Math.min(23,Math.max(14,Number(state.prefs.font)||17));
     state.prefs.brightness=Math.min(100,Math.max(45,Number(state.prefs.brightness)||100));
     $('#readerView').dataset.theme=state.prefs.theme;
+    applyTypography();
     syncBrowserTheme(!$('#readerView').hidden);
     $('#bookScene').style.setProperty('--reader-brightness',state.prefs.brightness/100);
     $('#readerView').style.setProperty('--reading-size',state.prefs.font+'px');
@@ -915,6 +954,7 @@
     clearGeminiAudio();
     ttsStop('Nhấn Nghe để đọc từ trang hiện tại.');
     const book=bookById(id); if (!book) return;
+    save('mocthu-last-book',id);folded=false;$('#readerView').classList.remove('quiet');
     state.currentId=id; state.flipping=false;state.pages=[];state.chapterAnchor=null;state.chapterContent=null;state.chapters=[];state.chapterOffsets=[];
     $('#libraryView').hidden=true; $('#readerView').hidden=false; $('#siteFooter').hidden=true; document.body.classList.add('reader-open');
     $('#libraryNav').classList.remove('active'); $('#continueNav').classList.add('active');
@@ -922,7 +962,7 @@
     $('#editCurrent').hidden=!state.admin; updateGeminiPanel(); applyPrefs();
     setImmersive(!isMobile()&&!!state.prefs.immersive,{layout:false,savePref:false});
     requestAnimationFrame(()=>{ repaginate(true); window.scrollTo({top:0,behavior:'instant'}); });
-    loadAudiobook(id);
+    loadAudiobook(id).finally(paintMini);
     // Recalculate pages after Literata has loaded, preventing clipped text.
     if (document.fonts?.load) {
       document.fonts.load('400 17px Literata').then(()=>{
@@ -1059,7 +1099,7 @@
     const disabledPrev=state.pageIndex<=0, disabledNext=state.pageIndex+step()>=state.pages.length;
     ['#prevSide','#prevPage'].forEach(x=>$(x).disabled=disabledPrev);
     ['#nextSide','#nextPage'].forEach(x=>$(x).disabled=disabledNext);
-    raRender();
+    raRender();paintPage();
   }
   const readerAnchorKey='mocthu-reader-anchors-v1';
   const readerAnchors=readJSON(readerAnchorKey,{});
@@ -1093,7 +1133,7 @@
     if(listen&&$('#chapterListen').disabled)return;
     const cue=listen?chapterCue(ra.rows,chapter):null;
     // Prevent auto-follow from immediately undoing a manual chapter-only jump.
-    if(!listen&&!abAudio.paused&&$('#raFollow').checked){abAudio.pause();toast('Đã tạm dừng audio để chuyển chương.');}
+    tapSerial++;browsing=!listen&&!abAudio.paused;
     jumpSpread(Math.floor(page/step()),chapter.word);
     if(listen&&ab.mode==='chapters'){const part=ab.parts.findIndex(c=>(c.word===chapter.word||c.includedWords?.includes(chapter.word))&&c.url);if(part>=0){const clip=ab.parts[part];if(clip.word===chapter.word)abSelectPart(part,0,true);else abSelectPart(part,0,true,chapter);}return;}
     if(cue){try{ab.pendingSecond=0;abAudio.currentTime=cue[1]/1000;saveAudioPosition();raTick(false);abAudio.play().catch(()=>toast('Nhấn Phát để nghe chương.'));}catch{toast('Chưa thể tua audiobook.');}}
@@ -1133,6 +1173,7 @@
     if (state.flipping || $('#readerView').hidden) return false;
     const old=state.pageIndex, next=old+direction*step();
     if (next<0||next>=state.pages.length) return false;
+    if(!auto){tapSerial++;browsing=!abAudio.paused;}
     if(!auto && tts.active) ttsStop('Đã dừng đọc vì bro lật trang thủ công.');
     clearGeminiAudio();
     state.chapterAnchor=null;state.flipping=true;
@@ -1228,15 +1269,16 @@
     } catch {toast('Không đọc được file JSON của thư viện.');}
   }
   // navigation & delegations
-  $('#homeBrand').addEventListener('click',showLibrary);$('#libraryNav').addEventListener('click',showLibrary);$('#backToShelf').addEventListener('click',showLibrary);
-  $('#featuredRead').addEventListener('click',()=>state.books[0]&&openBook(state.books[0].id));
-  $('#continueNav').addEventListener('click',()=>{const id=state.currentId&&bookById(state.currentId)?state.currentId:state.books.find(b=>state.progress[b.id]>0)?.id||state.books[0]?.id; if(id)openBook(id);else toast('Thư viện chưa có sách.');});
+  $('#homeBrand').addEventListener('click',showLibrary);$('#libraryNav').addEventListener('click',()=>shelf(true));$('#backToShelf').addEventListener('click',showLibrary);
+  $('#featuredRead').addEventListener('click',()=>{const b=resumeBook();if(b)openBook(b.id);});
+  $('#continueNav').addEventListener('click',()=>{const id=resumeBook()?.id; if(id)openBook(id);else toast('Thư viện chưa có sách.');});
   for(const event of ['pointerover','focusin'])$('#booksGrid').addEventListener(event,e=>{const id=e.target.closest('[data-open-id]')?.dataset.openId;if(id)prefetchReader(bookById(id));});
   $('#booksGrid').addEventListener('click',e=>{const id=e.target.closest('[data-open-id]')?.dataset.openId;if(id)openBook(id);});
   $('#adminButton').addEventListener('click',()=>state.admin?adminModal():loginModal());
   $('#newBookTop').addEventListener('click',()=>editorModal());$('#editCurrent').addEventListener('click',()=>editorModal(state.currentId));
   ['#prevSide','#prevPage'].forEach(s=>$(s).addEventListener('click',()=>turn(-1)));
   ['#nextSide','#nextPage'].forEach(s=>$(s).addEventListener('click',()=>turn(1)));
+  $('#pageSelect').addEventListener('change',()=>{tapSerial++;browsing=!abAudio.paused;});
   $('#pageSelect').addEventListener('change',e=>jumpSpread(e.target.value));
   $('#chapterSelect').addEventListener('change',e=>jumpChapter(e.target.value));
   $('#chapterListen').addEventListener('click',()=>jumpChapter($('#chapterSelect').value,true));
@@ -1298,6 +1340,7 @@
   });
   $('#modalBackdrop').addEventListener('change',e=>{if(e.target.id==='importFile')importBooks(e.target.files?.[0]);});
   document.addEventListener('keydown',e=>{
+    if(sheet.open)return;
     if(e.key==='Escape'&&!$('#modalBackdrop').hidden){closeModal();return;}
     if(!$('#modalBackdrop').hidden||$('#readerView').hidden||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;
     if(e.key.toLowerCase()==='f'&&!isMobile()){e.preventDefault();setImmersive(!$('#readerView').classList.contains('immersive'));return;}
@@ -1393,6 +1436,7 @@ function refreshAudiobookAdmin(){
   $('#raAnalyze').disabled=!state.admin||ab.mode!=='uploaded'||ab.status!=='ready'||!!ra.job||!!ab.uploadJob||ab.generating||ab.cleanupBusy;
 }
 function stopAudiobookForNavigation(){
+  tapSerial++;browsing=false;clearTimeout(sleepTimer);sleepUntil=0;
   raReset();
   if(ab.uploadJob && !ab.uploadJob.committing)ab.uploadJob.controller.abort();
   $('#abOldList').replaceChildren();$('#abOldStatus').hidden=true;$('#abOldMore').hidden=true;ab.oldCursor=null;
@@ -1402,6 +1446,7 @@ function stopAudiobookForNavigation(){
   $('#abPlayer').hidden=true;
 }
 function paintAudiobook(data){
+  if(localStorage.getItem('mocthu-readalong-seek-v1')===null)$('#raSeek').checked=data.mode==='chapters';
   ab.mode=data.mode;ab.status=data.status;ab.parts=Array.isArray(data.parts)?data.parts:[];
   const ready=data.status==='ready' && ab.parts.some(p=>p.url);
   if(ab.mode==='chapters'){$('#abType').textContent='Audio từng chương';$('#abNotice').textContent=ready?'Audio phát theo từng chương; dừng ở chương chưa có audio.':'Chưa có audio chương phù hợp.';$('#abPlayer').hidden=!ready;$('#abProgress').hidden=true;refreshAudiobookAdmin();updateChapterListen();return;}
@@ -1473,7 +1518,8 @@ async function loadAudiobook(bookId){
     await abSelectPart(Math.min(info.parts.length-1,Math.max(0,Number(saved.partNo)||0)),Number(saved.seconds)||0,false);
   }catch(e){if(ab.revision===revision)$('#abNotice').textContent='Không tải được audio: '+e.message;}
 }
-async function abSelectPart(index,second=0,autoplay=false,seekChapter=null){
+async function abSelectPart(index,second=0,autoplay=false,seekChapter=null,prepared=null){
+  tapSerial++;
   if(!ab.parts[index]?.url)return;
   const selection=++ab.selection,clip=ab.parts[index];if(ab.mode==='chapters'&&!ab.switching)saveAudioPosition();
   ab.switching=true;abAudio.pause();ab.gap=false;ab.part=index;ab.pendingSecond=Math.max(0,second);
@@ -1481,10 +1527,10 @@ async function abSelectPart(index,second=0,autoplay=false,seekChapter=null){
   abAudio.src=clip.url;abAudio.playbackRate=Number($('#abRate').value)||1;
   abAudio.load();
   $('#abSegment').textContent=ab.mode==='chapters'?clip.label:ab.parts.length>1?`Đoạn ${index+1}/${ab.parts.length}`:'Toàn bộ sách';
-  if(ab.mode==='chapters'){const sync=raLoadChapter(clip);updateChapterListen();if(seekChapter){const rev=ab.revision;await sync;if(ab.revision!==rev||ab.selection!==selection||ab.parts[ab.part]!==clip||abAudio.src!==clip.url)return;const cue=chapterCue(ra.rows,seekChapter);if(!cue){$('#abNotice').textContent='Chưa có timestamp đầu chương; nhấn Phát để nghe từ đầu file.';return;}const sec=cue[1]/1000;if(abAudio.readyState>=1){abAudio.currentTime=sec;saveAudioPosition();}else ab.pendingSecond=sec;}if(autoplay&&$('#raFollow').checked&&!state.flipping){const word=seekChapter?.word??clip.word;const page=chapterPageAt(state.chapterOffsets,word);if(page>=0)jumpSpread(Math.floor(page/step()),word);}}
+  if(ab.mode==='chapters'){const sync=raLoadChapter(clip,prepared);updateChapterListen();if(seekChapter){const rev=ab.revision;await sync;if(ab.revision!==rev||ab.selection!==selection||ab.parts[ab.part]!==clip||abAudio.src!==clip.url)return;const cue=chapterCue(ra.rows,seekChapter);if(!cue){$('#abNotice').textContent='Chưa có timestamp đầu chương; nhấn Phát để nghe từ đầu file.';return;}const sec=cue[1]/1000;if(abAudio.readyState>=1){abAudio.currentTime=sec;saveAudioPosition();}else ab.pendingSecond=sec;}if(autoplay&&!prepared&&!browsing&&$('#raFollow').checked&&!state.flipping){const word=seekChapter?.word??clip.word;const page=chapterPageAt(state.chapterOffsets,word);if(page>=0)jumpSpread(Math.floor(page/step()),word);}}
   $('#abPlay').textContent='▶ Phát';
   if(ab.mode==='chapters'&&!navigator.connection?.saveData&&ab.parts[index+1]?.url){const next=ab.parts[index+1];if(!next.durationMs){const probe=new Audio();probe.preload='metadata';probe.onloadedmetadata=()=>{if(Number.isFinite(probe.duration)&&probe.duration>0&&ab.parts.includes(next)){next.durationMs=probe.duration*1000;abPaintTime();}probe.removeAttribute('src');probe.load();};probe.onerror=()=>{probe.removeAttribute('src');};probe.src=next.url;}}
-  if(autoplay){try{await abAudio.play();}catch{$('#abNotice').textContent='Nhấn Phát để nghe đoạn tiếp theo (iOS có thể yêu cầu thao tác khi khóa màn hình).';}}
+  if(autoplay){try{await abAudio.play();}catch{if(ab.selection!==selection||ab.parts[ab.part]!==clip)return;$('#abNotice').textContent='Nhấn Phát để nghe đoạn tiếp theo (iOS có thể yêu cầu thao tác khi khóa màn hình).';}}
 }
 function saveAudioPosition(beacon=false){
   if(!ab.bookId||!ab.parts.length||ab.switching||ab.gap)return;
@@ -1513,9 +1559,10 @@ function abTimeline(){return ab.mode==='chapters'?chapterTimeline(ab.parts):null
 function abPaintTime(){const t=abTimeline(),p=t?.parts[ab.part];let elapsed=Number(abAudio.currentTime)||0,duration=Number(abAudio.duration)||0;if(p){elapsed=(ab.gap?p.end:p.start)+elapsed;duration=t.total;}$('#abDuration').textContent=fmtTime(duration);$('#abElapsed').textContent=fmtTime(elapsed);if(!ab.dragging)$('#abSeek').value=String(duration>0?Math.min(1000,1000*elapsed/duration):0);$('#abSeek').title=p?'Thời gian toàn bộ phần audio liên tục':'Thời gian file hiện tại (chưa đủ thời lượng tổng)';}
 async function abSeekGlobal(seconds){const t=abTimeline();if(!t)return;const dest=chapterTimelineTarget(t,seconds),playing=!abAudio.paused;if(ab.gap||dest.index!==ab.part){await abSelectPart(dest.index,dest.second,playing);}else{abAudio.currentTime=Math.min(abAudio.duration,dest.second);saveAudioPosition();}}
 abAudio.addEventListener('loadedmetadata',()=>{
+  if(ab.gap||abAudio.readyState<1)return;
   if(ab.mode==='chapters'&&!ab.gap&&ab.parts[ab.part]&&Number.isFinite(abAudio.duration)&&abAudio.duration>0)ab.parts[ab.part].durationMs=abAudio.duration*1000;
   if(ab.pendingSecond>0 && Number.isFinite(abAudio.duration)){
-    abAudio.currentTime=Math.min(ab.pendingSecond,Math.max(0,abAudio.duration-0.5));
+    abAudio.currentTime=Math.min(ab.pendingSecond,Math.max(0,abAudio.duration-0.01));
     ab.pendingSecond=0;
   }
   ab.switching=false;if(ab.mode==='chapters')saveAudioPosition();
@@ -1691,7 +1738,7 @@ function raClearMark(){for(const el of ra.marked)el.classList.remove('ra-mark');
 function raReset(){ra.seq++;ra.rows=[];ra.manifest=null;ra.offsets=[];ra.pagesRef=null;raClearMark();$('#raControls').hidden=true;$('#raReadStatus').textContent='';$('#chapterListen').hidden=true;$('#chapterListen').disabled=true;if(ra.job)ra.job.controller.abort();}
 function raActive(){return !ab.gap&&!!(ra.rows.length&&ra.core&&($('#raEnabled').checked||$('#raFollow').checked||$('#raSeek').checked)&&(!Number.isFinite(abAudio.duration)||!ra.manifest||Math.abs(abAudio.duration*1000-ra.manifest.durationMs)<=2500)&&['uploaded','chapters'].includes(ab.mode)&&ab.bookId===state.currentId&&abAudio.src===ab.parts[ab.mode==='chapters'?ab.part:0]?.url);}
 function raRender(){
-  raClearMark();if(!raActive())return;
+  raClearMark();if(!raActive()&&!(canTapChapter()&&$('#raSeek').checked))return;
   if(ra.pagesRef!==state.pages){ra.offsets=ra.core.pageOffsets(state.pages);ra.pagesRef=state.pages;}
   for(const [side,idx] of [['left',state.pageIndex],['right',state.pageIndex+1]]){
     const page=ra.offsets[idx];if(!page)continue;
@@ -1710,7 +1757,7 @@ function raTick(follow=true){
   if(idx<0){if(ra.marked.length)raClearMark();return;}
   const row=ra.rows[idx],target=ra.core.pageAt(ra.offsets,row[0]);
   if(target<0)return;
-  if(follow&&$('#raFollow').checked&&!abAudio.paused&&!document.hidden&&(target<state.pageIndex||target>=state.pageIndex+step())){
+  if(follow&&!browsing&&$('#raFollow').checked&&!abAudio.paused&&!document.hidden&&(target<state.pageIndex||target>=state.pageIndex+step())){
     const dest=normalizeIndex(target);if(Math.abs(dest-state.pageIndex)===step()){turn(dest>state.pageIndex?1:-1,{auto:true});return;}
     state.chapterAnchor=null;state.pageIndex=dest;renderSpread();rememberProgress();return;
   }
@@ -1731,12 +1778,48 @@ function raTick(follow=true){
   selected.forEach(e=>e.classList.add('ra-mark'));ra.marked=selected;
 }
 function raLoop(){if(ra.frame)return;const tick=()=>{ra.frame=0;if(abAudio.paused||!raActive())return;raTick();ra.frame=requestAnimationFrame(tick);};ra.frame=requestAnimationFrame(tick);}
-for(const ev of ['timeupdate','seeked','pause'])abAudio.addEventListener(ev,()=>raTick());abAudio.addEventListener('loadedmetadata',()=>{if(ra.manifest&&Number.isFinite(abAudio.duration)&&Math.abs(abAudio.duration*1000-ra.manifest.durationMs)>2500){raClearMark();$('#raReadStatus').textContent='Thời lượng audio không khớp; hãy đồng bộ lại.';}updateChapterListen();if(!state.flipping)renderSpread();if(raActive()&&!abAudio.paused)raLoop();});abAudio.addEventListener('play',raLoop);
+for(const ev of ['timeupdate','seeked','pause'])abAudio.addEventListener(ev,()=>raTick());abAudio.addEventListener('loadedmetadata',()=>{if(!ab.gap&&ra.manifest&&Number.isFinite(abAudio.duration)&&Math.abs(abAudio.duration*1000-ra.manifest.durationMs)>2500){raClearMark();$('#raReadStatus').textContent='Thời lượng audio không khớp; hãy đồng bộ lại.';}updateChapterListen();if(!state.flipping)renderSpread();if(raActive()&&!abAudio.paused)raLoop();});abAudio.addEventListener('play',raLoop);
 $('#raEnabled').addEventListener('change',()=>{localStorage.setItem(raKey,$('#raEnabled').checked?'1':'0');renderSpread();if(raActive()&&!abAudio.paused)raLoop();});
-$('#raFollow').addEventListener('change',()=>{localStorage.setItem(raFollowKey,$('#raFollow').checked?'1':'0');renderSpread();raTick();if(raActive()&&!abAudio.paused)raLoop();});
-$('#raSeek').addEventListener('change',()=>{localStorage.setItem('mocthu-readalong-seek-v1',$('#raSeek').checked?'1':'0');renderSpread();});
+$('#raFollow').addEventListener('change',()=>{browsing=false;localStorage.setItem(raFollowKey,$('#raFollow').checked?'1':'0');renderSpread();raTick();if(raActive()&&!abAudio.paused)raLoop();});
+$('#raSeek').addEventListener('change',()=>{tapSerial++;localStorage.setItem('mocthu-readalong-seek-v1',$('#raSeek').checked?'1':'0');renderSpread();});
 $('#raMode').addEventListener('change',()=>{localStorage.setItem('mocthu-readalong-mode-v1',$('#raMode').value);raClearMark();raTick(false);});
-$('#bookShell').addEventListener('click',e=>{const word=e.target.closest('.ra-word');if(!word||!$('#raSeek').checked||!raActive()||state.flipping||window.getSelection()?.toString())return;const r=ra.core.rowForToken(ra.rows,Number(word.dataset.raIndex));if(!r||!Number.isFinite(abAudio.duration))return;abAudio.currentTime=Math.min(abAudio.duration,r[1]/1000);saveAudioPosition();raTick(false);});
+function chapterForToken(parts,token){
+  return parts.findIndex(c=>token>=c.start&&token<c.end);
+}
+async function seekWord(token){
+  const serial=++tapSerial,revision=ab.revision;
+  const current=()=>serial===tapSerial&&revision===ab.revision&&ab.bookId===state.currentId;
+  try{
+    const chapters=ab.mode==='chapters';
+    const index=chapters?chapterForToken(ab.parts,token):0,clip=ab.parts[index];
+    if(!clip?.url){toast('Chương này chưa có audio.');return;}
+    const switching=chapters&&(ab.gap||ab.switching||index!==ab.part||!raActive());
+    if(switching&&clip.sync==='missing'){toast('Chương này chưa có Read Along.');return;}
+    const timing=switching?await chapterTiming(clip):ra;
+    if(!current())return;
+    if(!switching&&!raActive())return;
+    const row=timing.core.rowForToken(timing.rows,token);
+    if(!row){toast('Chữ này chưa có mốc đọc. Thử chữ gần đó nhé.');return;}
+    const second=row[1]/1000;
+    browsing=false;
+    if(switching){
+      await abSelectPart(index,second,true,null,timing);
+      return;
+    }
+    if(!Number.isFinite(abAudio.duration)){toast('Đang tải audio, vui lòng thử lại.');return;}
+    ab.pendingSecond=0;abAudio.currentTime=Math.min(abAudio.duration,second);
+    saveAudioPosition();raTick(false);
+    if(chapters&&abAudio.paused)await abAudio.play();
+  }catch(e){if(current())toast('Chưa thể tua: '+e.message);}
+}
+for(const id of ['abPlay','abBack','abForward','chapterListen','abSeek']){
+  $('#'+id).addEventListener(id==='abSeek'?'input':'click',()=>{tapSerial++;browsing=false;},true);
+}
+$('#bookShell').addEventListener('click',e=>{
+  const word=e.target.closest('.ra-word');
+  if(!word||!$('#raSeek').checked||(!raActive()&&!canTapChapter())||state.flipping||window.getSelection()?.toString())return;
+  seekWord(Number(word.dataset.raIndex));
+});
 async function raLoad(bundle=null,publicInfo=null){
   const seq=++ra.seq,id=ab.bookId,url=ab.parts[0]?.url;ra.rows=[];ra.manifest=null;raClearMark();$('#raControls').hidden=true;$('#chapterListen').hidden=true;$('#chapterListen').disabled=true;
   $('#raAnalyze').disabled=!state.admin||!id||ab.mode!=='uploaded'||ab.status!=='ready'||!!ra.job;
@@ -1765,24 +1848,57 @@ async function loadChapterCatalog(bookId,fresh=false){
   if(ab.bookId===bookId){ab.chapterCatalog=data;if(state.admin){const select=$('#chapterUploadSelect'),old=select.value;select.replaceChildren(...data.chapters.filter(c=>!c.legacy).map(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.label+' — '+(c.status==='ready'?(c.sync==='ready'?'đã đồng bộ':'có audio, chưa sync'):c.status==='stale'?'nội dung đã đổi':'chưa có audio');return o;}));if(data.chapters.some(c=>c.id===old))select.value=old;$('#chapterLayout').value=data.layout||'separate';$('#chapterLayout').querySelector('[value=hybrid]').disabled=!data.legacyAvailable&&data.layout!=='hybrid';$('#chapterLayout').disabled=!!data.enabled;$('#chapterLayoutSave').disabled=!!data.enabled;$('#chapterStatusList').replaceChildren(...data.chapters.map(c=>{const p=document.createElement('div');p.textContent=c.label+' — '+(c.status==='ready'?(c.sync==='ready'?'Đã đồng bộ':'Có audio · chưa sync'):c.status==='stale'?'Nội dung đã đổi':'Chưa có audio');return p;}));$('#chapterModeToggle').textContent=data.enabled?'Về audio toàn sách':'Bật audio từng chương';$('#chapterAdminStatus').textContent=data.chapters.length?'Audio: '+data.chapters.filter(c=>c.url).length+'/'+data.chapters.length+' file. '+(data.legacyAvailable?'Có thể nối: '+data.legacyAvailable.label+'.':''):(data.layout==='hybrid'?'Audio dài/Read Along không còn khớp phần đầu sách. Chuyển về audio toàn sách để bảo toàn dữ liệu.':'Không tìm được chương hoặc tiêu đề chương bị trùng.');}}
   return data;
 }
-async function raLoadChapter(clip){
-  const seq=++ra.seq,id=ab.bookId,current=()=>seq===ra.seq&&ab.bookId===id&&ab.parts[ab.part]?.id===clip.id&&abAudio.src===clip.url;
-  ra.rows=[];ra.manifest=null;raClearMark();$('#raControls').hidden=true;$('#raReadStatus').textContent='Đang tải Read Along của chương…';
-  try{
-    const [core]=await readerModules();if(!current())return;ra.core=core;
+// Validate against the destination clip, never the duration of the currently playing file.
+async function readChapterTiming(clip){
+    const [core]=await readerModules();
     const url=clip.legacy?'/api/audio?legacyPrefix=1&bookId='+encodeURIComponent(clip.parentId)+'&clipId='+encodeURIComponent(clip.id)+'&hash='+clip.hash:'/api/audio?reader=1&bookId='+encodeURIComponent(clip.id)+'&hash='+clip.hash;
     const key='audio:'+clip.id,cache=window.mocThuPublicCache,valid=d=>typeof d?.cacheVersion==='string'&&d.parts?.[0]?.url===clip.url&&d.readAlong?.hash===clip.hash;
     const info=clip.legacy||state.admin?await abGet(url+'&fresh=1'):await cache.load(key,url,'cacheVersion',await cache.get(key),valid);
-    if(!current())return;const m=info.readAlong;
-    if(!m||m.status!=='ready'){ $('#raReadStatus').textContent='Chương này chưa có Read Along đúng phiên bản.';renderSpread();return;}
-    if(info.parts?.[0]?.url!==clip.url||m.hash!==clip.hash||m.audioUrl!==clip.url||m.version!==core.SYNC_VERSION||m.tokenCount!==clip.end-clip.start)throw Error('Phiên bản chương/audio không khớp.');
+    const m=info.readAlong;
+    if(!m||m.status!=='ready')throw Error('Chương này chưa có Read Along đúng phiên bản.');
+    if(info.parts?.[0]?.url!==clip.url||m.hash!==clip.hash||m.audioUrl!==clip.url||m.version!==core.SYNC_VERSION||m.tokenCount!==clip.end-clip.start||(clip.jobId&&m.jobId!==clip.jobId))throw Error('Phiên bản chương/audio không khớp.');
     const chunks=[],rows=[];const add=c=>{if(!core.validRows(c,m.tokenCount,m.durationMs,rows.at(-1)))throw Error('Timestamp không hợp lệ.');rows.push(...c);chunks.push(c);};
     if(Array.isArray(m.chunks)&&m.chunks.length===m.chunkCount)m.chunks.forEach(add);
-    else for(let i=0;i<m.chunkCount;i+=4){const batch=await Promise.all(Array.from({length:Math.min(4,m.chunkCount-i)},(_,j)=>clip.legacy?abGet(url+'&jobId='+encodeURIComponent(m.jobId)+'&part='+(i+j)):raGet(clip.id,'&jobId='+encodeURIComponent(m.jobId)+'&part='+(i+j))));if(!current())return;batch.forEach(x=>add(x.rows));}
-    if(!current())return;if(rows.length!==m.alignedCount)throw Error('Thiếu timestamp.');
-    if(Number.isFinite(abAudio.duration)&&Math.abs(abAudio.duration*1000-m.durationMs)>2500)throw Error('Thời lượng audio không khớp.');
-    ra.rows=rows.map(([i,a,b])=>[i+clip.start,a,b]);const {chunks:unused,...manifest}=m;ra.manifest=manifest;
+    else for(let i=0;i<m.chunkCount;i+=4){const batch=await Promise.all(Array.from({length:Math.min(4,m.chunkCount-i)},(_,j)=>clip.legacy?abGet(url+'&jobId='+encodeURIComponent(m.jobId)+'&part='+(i+j)):raGet(clip.id,'&jobId='+encodeURIComponent(m.jobId)+'&part='+(i+j))));batch.forEach(x=>add(x.rows));}
+    if(rows.length!==m.alignedCount)throw Error('Thiếu timestamp.');
+    if(clip.durationMs&&Math.abs(Number(clip.durationMs)-m.durationMs)>2500)throw Error('Thời lượng audio không khớp.');
+    const shifted=rows.map(([i,a,b])=>[i+clip.start,a,b]);const {chunks:unused,...manifest}=m;
     if(!clip.legacy&&!state.admin&&!Array.isArray(m.chunks))cache.put(key,{...info,readAlong:{...manifest,chunks}});
+
+    return {core,rows:shifted,manifest};
+}
+// Keys are catalog objects. A new book/revision never inherits old timing data.
+const pendingTiming=new WeakMap();
+function chapterTiming(clip){
+  if(!pendingTiming.has(clip)){
+    const request=readChapterTiming(clip).catch(error=>{pendingTiming.delete(clip);throw error;});
+    pendingTiming.set(clip,request);
+  }
+  return pendingTiming.get(clip);
+}
+function canTapChapter(){
+  return ab.mode==='chapters'&&ab.bookId===state.currentId&&!!ra.core&&ab.parts.some(c=>c.url&&c.sync==='ready');
+}
+async function raLoadChapter(clip,prepared=null){
+  const seq=++ra.seq,id=ab.bookId,current=()=>seq===ra.seq&&ab.bookId===id&&ab.parts[ab.part]===clip&&abAudio.src===clip.url;
+  ra.rows=[];ra.manifest=null;raClearMark();
+  $('#raReadStatus').textContent='Đang tải Read Along của chương…';
+  try{
+    const [core]=await readerModules();if(!current())return;ra.core=core;
+    $('#raControls').hidden=!canTapChapter();
+    if(!state.flipping)renderSpread();
+    if(clip.sync==='missing')throw Error('Chương này chưa có Read Along.');
+    const {rows,manifest:m}=prepared||await chapterTiming(clip);
+    if(!current())return;
+    if(Number.isFinite(abAudio.duration)&&Math.abs(abAudio.duration*1000-m.durationMs)>2500)throw Error('Thời lượng audio không khớp.');
+    ra.rows=rows;ra.manifest=m;
+    // Only retain timings for this file and its neighbours in the open book.
+    ab.parts.forEach((part,i)=>{if(Math.abs(i-ab.part)>1)pendingTiming.delete(part);});
+    if(!navigator.connection?.saveData&&!state.admin){
+      for(const other of [ab.parts[ab.part-1],ab.parts[ab.part+1]]){
+        if(other?.url&&other.sync==='ready')chapterTiming(other).catch(()=>{});
+      }
+    }
     $('#raControls').hidden=false;updateChapterListen();$('#raReadStatus').textContent='Read Along '+clip.label+': '+Math.round(rows.length/m.tokenCount*100)+'% cụm chữ có timestamp.';if(!state.flipping)renderSpread();if(!abAudio.paused)raLoop();
   }catch(e){if(current()){ra.rows=[];ra.manifest=null;$('#raReadStatus').textContent='Không tải được Read Along: '+e.message;renderSpread();}}
 }
@@ -1824,6 +1940,203 @@ async function raStart(file=null){
   finally{if(ra.job===job){ra.job=null;$('#raStop').hidden=true;syncAudioControls();}}
 }
 $('#raAnalyze').addEventListener('click',()=>raStart());$('#raStop').addEventListener('click',()=>ra.job?.controller.abort());
+
+// Forest interface. The original audio element owns playback, persistence and Read Along.
+const sheet=$('#sheet');
+let folded=false,sleepTimer=0,sleepUntil=0;
+const glyphs={
+ book:'M12 5Q7 2 2 4V20Q7 18 12 21Q17 18 22 20V4Q17 2 12 5V21',
+ phones:'M3 16V12a9 9 0 0 1 18 0v4M3 14h4v7H5q-2 0-2-2zM21 14h-4v7h2q2 0 2-2z',
+ home:'M3 10L12 3l9 7v11h-6v-7H9v7H3z',shelf:'M4 4v16M9 4v16M14 5l6 15',
+ user:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0M6 19q6-9 12 0',
+ mark:'M6 3h12v18l-6-4-6 4z',down:'M5 9l7 7 7-7',play:'M6 4v16l14-8z',pause:'M7 4h3v16H7zM15 4h3v16h-3z'
+};
+function icon(k){return '<svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="'+(['play','pause'].includes(k)?'currentColor':'none')+'"><path d="'+glyphs[k]+'"/></svg>';}
+function resumeBook(){return bookById(state.currentId)||bookById(readJSON('mocthu-last-book',''))||state.books.find(b=>state.progress[b.id]>0)||state.books[0];}
+function setNight(on){
+  document.documentElement.dataset.forest=on?'dark':'light';
+  $('#night').textContent=on?'☼':'☾';
+  syncBrowserTheme(!$('#readerView').hidden);
+}
+setNight(readJSON('mocthu-night',state.prefs.theme==='dark'));
+$('#night').onclick=()=>{
+  const on=document.documentElement.dataset.forest!=='dark';save('mocthu-night',on);setNight(on);
+  if(state.prefs.theme!=='sepia'){state.prefs.theme=on?'dark':'light';applyPrefs();}
+};
+for(const [id,k] of [['startNav','home'],['libraryNav','shelf'],['personalNav','user'],['featuredListen','phones'],['expandAudio','phones'],['unfold','phones'],['saveMark','mark'],['foldMini','down']])$('#'+id).insertAdjacentHTML('afterbegin',icon(k));
+$('#adminButton').setAttribute('aria-label','Tài khoản Admin');
+function filterShelf(){
+  const q=$('#bookSearch').value.trim().toLowerCase();
+  let n=0;
+  $$('#booksGrid .book-item').forEach((el,i)=>{
+    const b=state.books[i];el.hidden=!!q&&![b.title,b.author,b.genre].join(' ').toLowerCase().includes(q);if(!el.hidden)n++;
+  });
+  $('#noMatch').hidden=!q||!!n;
+}
+function shelf(all){
+  $('#startNav').classList.toggle('active',!all);$('#libraryNav').classList.toggle('active',all);
+  $('#bookSearch').hidden=!all;$('#bookSearch').value='';
+  $('.resume').hidden=$('#resumeHeading').hidden=all;
+  $('.shelf-header h2').textContent=all?'Thư viện':'Kệ sách';
+  filterShelf();window.scrollTo(0,0);
+}
+$('#startNav').onclick=()=>shelf(false);$('#bookSearch').oninput=filterShelf;
+function panel(title,html,kind=''){
+  sheet.className=kind;
+  sheet.innerHTML='<div class="sheetTop"><strong>'+escapeHTML(title)+'</strong><button aria-label="Đóng" id="dismiss">×</button></div>'+html;
+  $('#dismiss').onclick=()=>sheet.close();
+  if(!sheet.open)sheet.showModal();
+}
+sheet.onclick=e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close();};
+sheet.onclose=()=>{if(sheet.open)return;sheet.replaceChildren();sheet.className='';};
+function readAt(b,n){
+  sheet.close();openBook(b.id);
+  if(n!=null)requestAnimationFrame(()=>{if(state.currentId===b.id)jumpChapter(String(n));});
+}
+function details(b){
+  if(!b)return;
+  const chapters=chapterAnchors(b.content);
+  panel('Chi tiết sách','<div class="bookInfo">'+coverHTML(b)+'<h2>'+escapeHTML(b.title)+'</h2><small>'+escapeHTML([b.author,b.genre].filter(Boolean).join(' · '))+'</small><div class="actions"><button class="forestBtn" id="readNow">'+icon('book')+'Đọc sách</button><button class="forestBtn" id="listenNow">'+icon('phones')+'Nghe sách</button></div><p>'+escapeHTML(b.description)+'</p></div>'+
+    (chapters.length?'<h3>Mục lục</h3>':'')+chapters.map((c,i)=>'<button class="entry" data-n="'+i+'">'+escapeHTML(c.label)+'</button>').join(''));
+  $('#readNow').onclick=()=>readAt(b);$('#listenNow').onclick=()=>listenBook(b);
+  $$('#sheet [data-n]').forEach(e=>e.onclick=()=>readAt(b,+e.dataset.n));
+}
+$('#featuredTitle').onclick=$('#featuredCover').onclick=()=>details(resumeBook());
+$('#booksGrid').addEventListener('click',e=>{const el=e.target.closest('[data-detail]');if(el)details(bookById(el.dataset.detail));});
+const marks=readJSON('mocthu-bookmarks',[]);
+function paintPage(){
+  const word=state.chapterOffsets[state.pageIndex]?.start||0;
+  $('#readingLine').style.width=100*Math.min(1,(state.pageIndex+step())/Math.max(state.pages.length,step()))+'%';
+  $('#saveMark').setAttribute('aria-pressed',String(marks.some(m=>m.id===state.currentId&&m.word===word)));
+}
+$('#saveMark').onclick=()=>{
+  const word=state.chapterOffsets[state.pageIndex]?.start||0,id=state.currentId;
+  const i=marks.findIndex(m=>m.id===id&&m.word===word);
+  if(i<0)marks.push({id,word,label:state.pages[state.pageIndex]?.join(' ').slice(0,58)});
+  else marks.splice(i,1);
+  save('mocthu-bookmarks',marks);paintPage();toast(i<0?'Đã đánh dấu trang.':'Đã bỏ đánh dấu.');
+};
+$('#personalNav').onclick=()=>{
+  panel('Cá nhân','<button class="forestBtn" id="manageAccount">'+escapeHTML($('#adminButtonText').textContent)+'</button><h3>Trang đã đánh dấu trên thiết bị này</h3>'+
+    (marks.map((m,i)=>{const b=bookById(m.id);return b?'<button class="entry" data-mark="'+i+'">'+escapeHTML(b.title)+'<br><small>'+escapeHTML(m.label)+'…</small></button>':'';}).join('')||'<p>Chạm biểu tượng đánh dấu trong trang đọc để lưu tại đây.</p>'));
+  $('#manageAccount').onclick=()=>{sheet.close();$('#adminButton').click();};
+  $$('#sheet [data-mark]').forEach(el=>el.onclick=()=>{
+    const m=marks[+el.dataset.mark];readAt(bookById(m.id));requestAnimationFrame(()=>{
+      const p=chapterPageAt(state.chapterOffsets,m.word);if(p>=0)jumpSpread(Math.floor(p/step()),m.word);
+    });
+  });
+};
+function applyTypography(){
+  const v=$('#readerView'),p=state.prefs;
+  v.style.setProperty('--typeface',p.sans?'var(--sans)':'var(--serif)');
+  v.style.setProperty('--leading',[1.55,1.8,2.05].includes(p.leading)?p.leading:1.8);
+  v.style.setProperty('--inset',[0,8,16].includes(p.inset)?p.inset+'px':'0px');
+}
+$('#typeMenu').onclick=()=>{
+  const p=state.prefs;
+  panel('Trang đọc','<label>Kiểu chữ<select id="family"><option>Literata</option><option>Be Vietnam Pro</option></select></label><label>Cỡ chữ<input id="fontScale" type="range" min="14" max="23"></label><label>Giãn dòng<select id="leading"><option>1.55</option><option>1.8</option><option>2.05</option></select></label><label>Lề trang<select id="inset"><option value="0">Chuẩn</option><option value="8">Rộng</option><option value="16">Rất rộng</option></select></label><label>Màu giấy<select id="paperTone"><option value="light">Sáng</option><option value="sepia">Giấy ấm</option><option value="dark">Tối</option></select></label><button id="goAudio" class="entry">Sách nói và cài đặt Read Along ↓</button>');
+  $('#family').selectedIndex=+!!p.sans;$('#fontScale').value=p.font;$('#leading').value=p.leading||1.8;$('#inset').value=p.inset||0;$('#paperTone').value=p.theme;
+  $$('#sheet select,#sheet input').forEach(el=>el.onchange=()=>{
+    Object.assign(p,{sans:!!$('#family').selectedIndex,font:+$('#fontScale').value,leading:+$('#leading').value,inset:+$('#inset').value,theme:$('#paperTone').value});
+    applyPrefs();repaginate(false);rememberProgress();
+  });
+  $('#goAudio').onclick=()=>{sheet.close();$('#abPanel').scrollIntoView({block:'center'});};
+};
+let touchOrigin;
+$('#bookShell').addEventListener('touchstart',e=>{touchOrigin=e.touches.length===1?e.touches[0]:null;},{passive:true});
+$('#bookShell').addEventListener('touchend',e=>{
+  if(!touchOrigin||e.touches.length||window.getSelection()?.toString())return;
+  const dx=e.changedTouches[0].clientX-touchOrigin.clientX,dy=e.changedTouches[0].clientY-touchOrigin.clientY;
+  touchOrigin=null;if(Math.abs(dx)>58&&Math.abs(dx)>2*Math.abs(dy))turn(dx<0?1:-1);
+},{passive:true});
+$('#bookShell').addEventListener('click',e=>{
+  if(state.flipping||window.getSelection()?.toString()||($('#raSeek').checked&&e.target.closest('.ra-word')))return;
+  if($('#readerView').classList.contains('immersive'))setDock($('#focusDock').classList.contains('is-closed'));
+  else $('#readerView').classList.toggle('quiet');
+});
+function listenBook(b){
+  if(!b)return;
+  if(sheet.open)sheet.close();
+  openBook(b.id);
+  requestAnimationFrame(()=>{if(state.currentId===b.id)openPlayer();});
+}
+$('#featuredListen').onclick=()=>listenBook(resumeBook());
+function paintMini(){
+  const library=$('#readerView').hidden,b=library?resumeBook():bookById(ab.bookId);
+  const pos=library&&b&&(readJSON(chapterPositionKey(b.id),null)||readJSON(abLocalKey(b.id),null));
+  const visible=b&&(library?!!pos:!$('#abPlayer').hidden);
+  $('#mini').hidden=!visible||folded;$('#unfold').hidden=!visible||!folded;
+  if(!visible)return;
+  $('#miniArt').style.backgroundImage='url('+artwork(b)+')';
+  $('#openMini b').textContent=b.title;
+  $('#miniSpeed').textContent=$('#abRate').value+'×';
+  $$('#mini [data-audio]').forEach(el=>el.hidden=library);
+  $('#miniSpeed').hidden=library;
+  $('#mini progress').hidden=library;
+  if(library)$('#openMini small').textContent='Nghe tiếp · '+fmtTime(pos.seconds);
+  else syncPlayer();
+}
+function syncPlayer(){
+  if($('#readerView').hidden)return;
+  const value=$('#abSeek').value,name=$('#abSegment').textContent,elapsed=$('#abElapsed').textContent;
+  const playing=!abAudio.paused;
+  if(!$('#mini').hidden){
+    $('#openMini small').textContent=name+' · '+elapsed;
+    $('#mini progress').value=value;
+  }
+  $$('[data-audio="abPlay"]').forEach(btn=>{
+    if(btn.dataset.playing!==String(playing)){btn.dataset.playing=playing;btn.innerHTML=icon(playing?'pause':'play');}
+  });
+  if(!sheet.open||!sheet.classList.contains('nowPlaying'))return;
+  $('#fullState').textContent=$('#abNotice').textContent;
+  $('#fullLabel').textContent=name;$('#fullTime').textContent=elapsed+' / '+$('#abDuration').textContent;
+  if(!ab.dragging)$('#fullSeek').value=value;
+  $('#fullControls').hidden=$('#abPlayer').hidden;
+  $('#fullRate').value=$('#abRate').value;
+  if($('#fullChapters').childElementCount!==state.chapters.length+1){
+    $('#fullChapters').replaceChildren(new Option('Chọn chương',''),...state.chapters.map((c,i)=>new Option(c.label,i)));
+  }
+  $('#fullChapters').hidden=!state.chapters.length;
+}
+function openPlayer(){
+  const b=bookById(ab.bookId);if(!b)return;
+  panel('Sách nói','<div class="bookInfo">'+coverHTML(b)+'<h2>'+escapeHTML(b.title)+'</h2><p id="fullLabel"></p><small id="fullState"></small></div><div id="fullControls"><input id="fullSeek" type="range" min="0" max="1000" aria-label="Vị trí nghe"><div id="fullTime"></div><div class="actions"><button data-audio="abBack">↶ 15</button><button data-audio="abPlay" aria-label="Phát hoặc tạm dừng"></button><button data-audio="abForward">15 ↷</button></div><div class="actions"><select id="fullRate" aria-label="Tốc độ">'+$('#abRate').innerHTML+'</select><button id="readAlong">Đọc cùng</button><select id="timer" aria-label="Hẹn giờ"><option value="0">Hẹn giờ</option><option value="5">5 phút</option><option value="15">15 phút</option><option value="30">30 phút</option><option value="60">60 phút</option></select></div><select id="fullChapters" aria-label="Chọn chương"></select></div>','nowPlaying');
+  sheet.style.setProperty('--art','url('+artwork(b)+')');
+  $('#fullRate').onchange=e=>{$('#abRate').value=e.target.value;$('#abRate').dispatchEvent(new Event('change'));};
+  for(const type of ['input','change','pointercancel'])$('#fullSeek').addEventListener(type,e=>{
+    $('#abSeek').value=e.target.value;$('#abSeek').dispatchEvent(new Event(type));
+  });
+  $('#readAlong').onclick=()=>{sheet.close();browsing=false;for(const id of ['raEnabled','raFollow'])if(!$('#'+id).checked)$('#'+id).click();raTick();};
+  $('#fullChapters').onchange=e=>{
+    if(!e.target.value)return;
+    $('#chapterSelect').value=e.target.value;updateChapterListen();
+    if($('#chapterListen').disabled)$('#fullState').textContent='Chưa có audio hoặc mốc đọc phù hợp cho chương này.';
+    else $('#chapterListen').click();e.target.value='';
+  };
+  if(sleepUntil){$('#timer').options[0].textContent='Tắt hẹn giờ';$('#timer').add(new Option(Math.ceil((sleepUntil-Date.now())/60000)+' phút còn lại','active',true,true));}
+  $('#timer').onchange=e=>{
+    if($('#timer option[value=active]'))$('#timer option[value=active]').remove();clearTimeout(sleepTimer);const minutes=Number(e.target.value)||0;sleepUntil=minutes?Date.now()+minutes*60000:0;
+    if(minutes)sleepTimer=setTimeout(()=>{sleepUntil=0;abAudio.pause();if($('#timer'))$('#timer').value='0';},minutes*60000);
+    e.target.options[0].textContent=minutes?'Tắt hẹn giờ':'Hẹn giờ';
+  };
+  syncPlayer();
+}
+$('#mini [data-audio="abBack"]').textContent='↶15';$('#mini [data-audio="abForward"]').textContent='15↷';
+$('#expandAudio').onclick=openPlayer;
+$('#openMini').onclick=()=>$('#readerView').hidden?listenBook(resumeBook()):openPlayer();
+$('#foldMini').onclick=()=>{folded=true;paintMini();};
+$('#unfold').onclick=()=>{folded=false;paintMini();};
+$('#miniSpeed').onclick=()=>{const el=$('#abRate');el.selectedIndex=(el.selectedIndex+1)%el.options.length;el.dispatchEvent(new Event('change'));};
+$('#abRate').addEventListener('change',paintMini);
+abAudio.addEventListener('error',()=>{
+  if(!ab.bookId||!abAudio.error||!abAudio.getAttribute('src'))return;
+  $('#abNotice').textContent='Không tải được tệp âm thanh. Hãy kiểm tra kết nối và mở lại sách.';
+  toast($('#abNotice').textContent);
+});
+document.addEventListener('click',e=>{const btn=e.target.closest('[data-audio]');if(btn)$('#'+btn.dataset.audio).click();});
+for(const event of ['play','pause','timeupdate','loadedmetadata','emptied','error'])abAudio.addEventListener(event,syncPlayer);
+new MutationObserver(()=>{paintMini();syncPlayer();}).observe($('#abPlayer'),{attributes:true,attributeFilter:['hidden']});
+new MutationObserver(syncPlayer).observe($('#abNotice'),{childList:true,subtree:true});
 
   renderLibrary();initializeServerMode();
 })();
