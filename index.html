@@ -406,7 +406,7 @@
     }
 
   </style>
-<link rel="stylesheet" href="/forest.css?v=240b3r4">
+<link rel="stylesheet" href="/forest.css?v=240b3r5">
 </head>
 <body>
   <header class="site-header" id="siteHeader">
@@ -660,9 +660,15 @@
     const i=Number(book.cover);
     return '/cover-'+(Number.isInteger(i)&&i>=0&&i<6?i:0)+'.webp';
   }
+  function coverLettering(book){
+    const title=book.title.trim()||'Tên sách',author=book.author?.trim()||'Khuyết danh';
+    const size=title.length>82?4.6:title.length>52?5.7:title.length>32?7.2:9.2;
+    return `<strong style="font-size:${size}cqw">${escapeHTML(title)}</strong><small class="${author.length>28?'long-name':''}">${escapeHTML(author)}</small>`;
+  }
   function coverHTML(book) {
-    if(validCover(book.coverUrl))return `<span class="jacket custom-jacket"><img alt="" src="${book.coverUrl}"></span>`;
-    return `<span class="jacket" style="background-image:url(${artwork(book)});color:${Number(book.cover)===2?'#ffedcd':'#173f35'}"><strong>${escapeHTML(book.title)}</strong><small>${escapeHTML(book.author||'Mộc Thư')}</small></span>`;
+    const text=coverLettering(book);
+    if(validCover(book.coverUrl))return `<span class="jacket custom-jacket"><img alt="" src="${book.coverUrl}">${text}</span>`;
+    return `<span class="jacket" style="background-image:url(${artwork(book)});color:${Number(book.cover)===2?'#ffedcd':'#173f35'}">${text}</span>`;
   }
   function bookTeaserPages(book) { return Math.max(1,Math.ceil((book.content||'').length/800)); }
   function renderLibrary() {
@@ -1241,7 +1247,8 @@
         const jacket=document.createElement('span');
         jacket.className='jacket custom-jacket';
         const image=new Image();image.alt='Bìa tự tải lên';image.src=src;
-        jacket.append(image);preview.replaceChildren(jacket);
+        jacket.innerHTML=coverLettering({title:$('#bookTitle').value,author:$('#bookAuthor').value});
+        jacket.prepend(image);preview.replaceChildren(jacket);
       }else{
         preview.innerHTML=coverHTML({cover:$('#coverPalette').dataset.selected,title:$('#bookTitle').value||'Tên sách',author:$('#bookAuthor').value});
       }
@@ -1256,7 +1263,12 @@
       const option=e.target.closest('[data-cover]');if(!option)return;
       $('#coverPalette').dataset.selected=option.dataset.cover;reset();
     };
-    $('#bookTitle').oninput=$('#bookAuthor').oninput=()=>{if(!draft.jpeg&&!draft.url)show();};
+    $('#bookTitle').oninput=$('#bookAuthor').oninput=()=>{
+      const cover=preview.querySelector('.custom-jacket');
+      if(!cover)return show();
+      cover.querySelectorAll('strong,small').forEach(el=>el.remove());
+      cover.insertAdjacentHTML('beforeend',coverLettering({title:$('#bookTitle').value,author:$('#bookAuthor').value}));
+    };
     input.onchange=async()=>{
       const file=input.files[0];if(!file)return;
       const serial=++draft.serial;
@@ -1303,7 +1315,7 @@
           <input id="coverInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
           <button type="button" id="chooseCover">Chọn ảnh bìa</button>
           <button type="button" id="coverReset" hidden>Dùng bìa mẫu</button>
-          <small>JPG, PNG, WebP · Tối đa 20 MB. Bìa dọc 2:3 vừa khung nhất. Ảnh riêng sẽ không được chèn thêm chữ.</small>
+          <small>JPG, PNG, WebP · Tối đa 20 MB. Bìa dọc 2:3 vừa khung nhất. Tên sách và tác giả tự hiện trên bìa. Nên chọn ảnh chưa có chữ.</small>
           <small id="coverMessage" role="status"></small>
         </div></div>
         <label>Bìa mẫu</label><div class="palette" id="coverPalette" data-selected="${Number(b?.cover)||0}">${palette}</div></div>
@@ -2090,9 +2102,12 @@ function shelf(all){
 $('#startNav').onclick=()=>shelf(false);$('#bookSearch').oninput=filterShelf;
 function panel(title,html,kind=''){
   sheet.className=kind;
-  sheet.innerHTML='<div class="sheetTop"><strong>'+escapeHTML(title)+'</strong><button aria-label="Đóng" id="dismiss">×</button></div>'+html;
+  sheet.innerHTML='<div class="sheetTop"><strong id="sheetHeading" tabindex="-1" autofocus>'+escapeHTML(title)+'</strong><button aria-label="Đóng" id="dismiss">×</button></div>'+html;
   $('#dismiss').onclick=()=>sheet.close();
+  sheet.setAttribute('aria-labelledby','sheetHeading');
   if(!sheet.open)sheet.showModal();
+  sheet.scrollTop=0;
+  $('#sheetHeading').focus({preventScroll:true});
 }
 sheet.onclick=e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close();};
 sheet.onclose=()=>{if(sheet.open)return;sheet.replaceChildren();sheet.className='';};
@@ -2104,7 +2119,7 @@ function details(b){
   if(!b)return;
   const chapters=chapterAnchors(b.content);
   panel('Chi tiết sách','<div class="bookInfo">'+coverHTML(b)+'<h2>'+escapeHTML(b.title)+'</h2><small>'+escapeHTML([b.author,b.genre].filter(Boolean).join(' · '))+'</small><div class="actions"><button class="forestBtn" id="readNow">'+icon('book')+'Đọc sách</button><button class="forestBtn" id="listenNow">'+icon('phones')+'Nghe sách</button></div><p>'+escapeHTML(b.description)+'</p></div>'+
-    (chapters.length?'<h3>Mục lục</h3>':'')+chapters.map((c,i)=>'<button class="entry" data-n="'+i+'">'+escapeHTML(c.label)+'</button>').join(''));
+    (chapters.length?'<h3>Mục lục</h3>':'')+chapters.map((c,i)=>'<button class="entry" data-n="'+i+'">'+escapeHTML(c.label)+'</button>').join(''),'bookDetails');
   if(state.admin){
     const edit=document.createElement('button');edit.className='entry';edit.id='editBookDetails';edit.textContent='Chỉnh sửa sách và ảnh bìa';
     edit.onclick=()=>{sheet.close();editorModal(b.id);};

@@ -38,12 +38,13 @@ button.forestBtn,.intro .forestBtn,#sheet .forestBtn,#sheet [data-audio=abPlay]{
 /* The spine and rounded fore-edge sit above both artwork and uploaded photos. */
 .jacket::after{
   content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-  background:linear-gradient(90deg,#0003,transparent 2%,#fff3 3%,#0001 5%,transparent 8%),
+  background:linear-gradient(to top,rgba(0,0,0,.20),transparent 36%),
+             linear-gradient(90deg,#0003,transparent 2%,#fff3 3%,#0001 5%,transparent 8%),
              linear-gradient(270deg,#080f1680 0%,#17201a35 1%,#ffffff42 2%,transparent 4.5%);
   box-shadow:inset 0 1px 1px #ffffff38,inset 0 -2px 2px #0002;
 }
 .jacket strong{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;font:600 9.2cqw/1.35 var(--serif);letter-spacing:-.2cqw;padding:14% 6% 0;overflow-wrap:anywhere;text-wrap:balance}
-.jacket small{position:absolute;bottom:6%;width:100%;left:0;color:#fff9e7;font:600 4cqw var(--sans);letter-spacing:.6cqw;text-transform:uppercase}
+.jacket small{position:absolute;z-index:1;padding-inline:6%;overflow-wrap:anywhere;text-wrap:balance;bottom:6%;width:100%;left:0;color:#fff9e7;font:600 4cqw var(--sans);letter-spacing:.6cqw;text-transform:uppercase}
 .book-title{font:600 14px/1.45 var(--sans);min-height:0;overflow-wrap:anywhere}
 .book-genre,.book-by,.book-count,.footer{color:var(--muted);font-size:12px;letter-spacing:0;text-transform:none}
 .book-item .read-btn{color:var(--green);border-color:var(--line)}
@@ -193,8 +194,8 @@ button.forestBtn,.intro .forestBtn,#sheet .forestBtn,#sheet [data-audio=abPlay]{
 #abPlay.is-playing::before{width:4px;height:13px;border:0;border-inline:4px solid currentColor;box-sizing:content-box}
 @media (prefers-reduced-motion:reduce){.listening-options .switch-face::before{transition:none}}
 
-/* Uploaded covers already contain the author's own typography. */
-.custom-jacket img{display:block;width:100%;aspect-ratio:2/3;object-fit:contain;border-radius:inherit;background:#192f27}
+/* Position the photo below the live title, author and binding. */
+.custom-jacket img{position:absolute;inset:0;display:block;width:100%;aspect-ratio:2/3;object-fit:contain;border-radius:inherit;background:#192f27}
 .cover-editor{display:grid;grid-template-columns:clamp(82px,23vw,128px) minmax(0,1fr);align-items:center;gap:16px;margin:6px 0 18px}
 .cover-fields{display:flex;align-items:flex-start;flex-direction:column;gap:8px}
 .cover-fields button{font-size:13px;border:0;border-radius:22px;padding:10px 15px;background:#395f4d;color:#fffdf7}
@@ -203,3 +204,36 @@ button.forestBtn,.intro .forestBtn,#sheet .forestBtn,#sheet [data-audio=abPlay]{
 #coverMessage:empty{display:none}
 #editorForm[data-saving]{opacity:.7}
 #editBookDetails{color:var(--green);font-weight:600;text-align:center}
+.jacket small.long-name{font-size:3.6cqw;letter-spacing:.18cqw}
+.custom-jacket::before{
+  content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(to bottom,rgba(5,16,10,.44),rgba(5,16,10,.22) 22%,transparent 42%);
+}
+.custom-jacket strong,.custom-jacket small{
+  z-index:2;color:#fff9e7;text-shadow:0 .5cqw 1.4cqw #07140ce6,0 0 3cqw #07140c99
+}
+.custom-jacket strong{position:relative;padding:12% 7% 0;line-height:1.27;letter-spacing:-.12cqw}
+.custom-jacket small:not(.long-name){font-size:4.8cqw;letter-spacing:.43cqw}
+#sheet #dismiss{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;line-height:1;flex:none}
+#sheet #dismiss:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+#sheetHeading:focus{outline:none}
+@media(max-width:760px){
+  html:has(#sheet.bookDetails[open]){overflow:hidden}
+  #sheet.bookDetails{
+    position:fixed;inset:0;margin:0;width:100%;max-width:none;
+    height:100vh;height:100dvh;max-height:none;border-radius:0;overflow-y:auto;
+    padding:0 max(20px,env(safe-area-inset-right)) calc(36px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))
+  }
+  #sheet.bookDetails .sheetTop{
+    position:sticky;top:0;z-index:3;background:var(--bg);
+    padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px;
+    margin-bottom:12px;font-size:16px
+  }
+  #sheet.bookDetails .bookInfo .jacket{width:min(60vw,32svh,290px)}
+  #sheet.bookDetails .bookInfo h2{text-wrap:balance;overflow-wrap:anywhere;margin:18px 0 8px}
+  #sheet.bookDetails .actions{gap:10px}
+  #sheet.bookDetails .forestBtn{padding-inline:14px;min-height:46px}
+}
+@media(max-width:365px){
+  #sheet.bookDetails .forestBtn{padding-inline:10px;gap:5px}
+}
