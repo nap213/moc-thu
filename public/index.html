@@ -406,7 +406,7 @@
     }
 
   </style>
-<link rel="stylesheet" href="/forest.css?v=240b3r3">
+<link rel="stylesheet" href="/forest.css?v=240b3r4">
 </head>
 <body>
   <header class="site-header" id="siteHeader">
@@ -1238,7 +1238,10 @@
       const src=draft.jpeg?'data:image/jpeg;base64,'+draft.jpeg:draft.url;
       $('#coverReset').hidden=!src;
       if(src){
-        const image=new Image();image.alt='Bìa tự tải lên';image.src=src;preview.replaceChildren(image);
+        const jacket=document.createElement('span');
+        jacket.className='jacket custom-jacket';
+        const image=new Image();image.alt='Bìa tự tải lên';image.src=src;
+        jacket.append(image);preview.replaceChildren(jacket);
       }else{
         preview.innerHTML=coverHTML({cover:$('#coverPalette').dataset.selected,title:$('#bookTitle').value||'Tên sách',author:$('#bookAuthor').value});
       }

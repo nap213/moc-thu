@@ -35,7 +35,13 @@ button.forestBtn,.intro .forestBtn,#sheet .forestBtn,#sheet [data-audio=abPlay]{
 .book-item{background:none;border:0;padding:0}
 .detailCover{width:100%;display:block}
 .jacket{display:block;position:relative;width:100%;aspect-ratio:2/3;background-size:cover;overflow:hidden;border-radius:3px 9px 9px 3px;text-align:center;container-type:inline-size;box-shadow:0 9px 15px -7px #141a185e,0 2px 3px #1f312635}
-.jacket:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0003,transparent 2%,#fff3 3%,#0001 5%,transparent 8%)}
+/* The spine and rounded fore-edge sit above both artwork and uploaded photos. */
+.jacket::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(90deg,#0003,transparent 2%,#fff3 3%,#0001 5%,transparent 8%),
+             linear-gradient(270deg,#080f1680 0%,#17201a35 1%,#ffffff42 2%,transparent 4.5%);
+  box-shadow:inset 0 1px 1px #ffffff38,inset 0 -2px 2px #0002;
+}
 .jacket strong{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;font:600 9.2cqw/1.35 var(--serif);letter-spacing:-.2cqw;padding:14% 6% 0;overflow-wrap:anywhere;text-wrap:balance}
 .jacket small{position:absolute;bottom:6%;width:100%;left:0;color:#fff9e7;font:600 4cqw var(--sans);letter-spacing:.6cqw;text-transform:uppercase}
 .book-title{font:600 14px/1.45 var(--sans);min-height:0;overflow-wrap:anywhere}
@@ -188,10 +194,8 @@ button.forestBtn,.intro .forestBtn,#sheet .forestBtn,#sheet [data-audio=abPlay]{
 @media (prefers-reduced-motion:reduce){.listening-options .switch-face::before{transition:none}}
 
 /* Uploaded covers already contain the author's own typography. */
-.custom-jacket img,#coverPreview>img{display:block;width:100%;aspect-ratio:2/3;object-fit:contain;border-radius:inherit;background:#192f27}
-.custom-jacket:after{display:none}
+.custom-jacket img{display:block;width:100%;aspect-ratio:2/3;object-fit:contain;border-radius:inherit;background:#192f27}
 .cover-editor{display:grid;grid-template-columns:clamp(82px,23vw,128px) minmax(0,1fr);align-items:center;gap:16px;margin:6px 0 18px}
-#coverPreview{border-radius:4px 8px 8px 4px}
 .cover-fields{display:flex;align-items:flex-start;flex-direction:column;gap:8px}
 .cover-fields button{font-size:13px;border:0;border-radius:22px;padding:10px 15px;background:#395f4d;color:#fffdf7}
 #coverReset{background:#e4ebe1;color:#254533}
