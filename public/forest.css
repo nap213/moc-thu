@@ -186,3 +186,16 @@ button.forestBtn,.intro .forestBtn,#sheet .forestBtn,#sheet [data-audio=abPlay]{
 #abPlay::before,#chapterListen::before{content:"";width:0;height:0;border-left:10px solid currentColor;border-block:6px solid transparent}
 #abPlay.is-playing::before{width:4px;height:13px;border:0;border-inline:4px solid currentColor;box-sizing:content-box}
 @media (prefers-reduced-motion:reduce){.listening-options .switch-face::before{transition:none}}
+
+/* Uploaded covers already contain the author's own typography. */
+.custom-jacket img,#coverPreview>img{display:block;width:100%;aspect-ratio:2/3;object-fit:contain;border-radius:inherit;background:#192f27}
+.custom-jacket:after{display:none}
+.cover-editor{display:grid;grid-template-columns:clamp(82px,23vw,128px) minmax(0,1fr);align-items:center;gap:16px;margin:6px 0 18px}
+#coverPreview{border-radius:4px 8px 8px 4px}
+.cover-fields{display:flex;align-items:flex-start;flex-direction:column;gap:8px}
+.cover-fields button{font-size:13px;border:0;border-radius:22px;padding:10px 15px;background:#395f4d;color:#fffdf7}
+#coverReset{background:#e4ebe1;color:#254533}
+#coverMessage{color:#355744;font-weight:600}
+#coverMessage:empty{display:none}
+#editorForm[data-saving]{opacity:.7}
+#editBookDetails{color:var(--green);font-weight:600;text-align:center}

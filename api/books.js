@@ -1,10 +1,27 @@
+import {randomUUID} from 'node:crypto';
+import {coverBytes,coverFields} from '../lib/cover.js';
 import { respond,sameOrigin,isAdmin,getBody,booksTable,sanitizeBook,serverError,database } from '../lib/shared.js';
 import {missingRelation,publicHeaders} from '../lib/reader-fast.js';
 export default async function handler(req,res) {
-  if(!['GET','PUT'].includes(req.method))return respond(res,405,{error:'Phương thức không hỗ trợ'},{Allow:'GET, PUT'});
-  if(req.method==='PUT' && !sameOrigin(req))return respond(res,403,{error:'Origin không hợp lệ'});
-  if(req.method==='PUT' && !isAdmin(req))return respond(res,401,{error:'Cần đăng nhập admin'});
+  if(!['GET','PUT','POST'].includes(req.method))return respond(res,405,{error:'Phương thức không hỗ trợ'},{Allow:'GET, PUT, POST'});
+  if(req.method!=='GET' && !sameOrigin(req))return respond(res,403,{error:'Origin không hợp lệ'});
+  if(req.method!=='GET' && !isAdmin(req))return respond(res,401,{error:'Cần đăng nhập admin'});
   try {
+    if(req.method==='POST'){
+      if(req.query?.cover!=='1')return respond(res,400,{error:'Yêu cầu không hợp lệ.'});
+      let bytes;
+      try {bytes=coverBytes(getBody(req).jpeg);}
+      catch(e){return respond(res,400,{error:e.message});}
+      try {
+        const {put}=await import('@vercel/blob');
+        const blob=await put('mocthu/covers/'+randomUUID()+'.jpg',bytes,{
+          access:'public',contentType:'image/jpeg',addRandomSuffix:false
+        });
+        return respond(res,201,coverFields(blob.url));
+      }catch{
+        return respond(res,502,{error:'Không tải được ảnh bìa lên kho lưu trữ. Hãy thử lại.'});
+      }
+    }
     if(req.method==='PUT') {
       let data;
       try {data=getBody(req);}catch(e){return respond(res,400,{error:e.message});}
