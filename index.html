@@ -406,7 +406,7 @@
     }
 
   </style>
-<link rel="stylesheet" href="/forest.css?v=240b3">
+<link rel="stylesheet" href="/forest.css?v=240b3r2">
 </head>
 <body>
   <header class="site-header" id="siteHeader">
@@ -449,6 +449,7 @@
       <button class="back-btn" id="backToShelf"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 18-6-6 6-6"/></svg> Thư viện</button>
       <div class="reader-title-block"><div class="reader-book-name" id="readerBookTitle"></div><div class="reader-book-by" id="readerBookAuthor"></div></div>
       <div class="read-tools" id="readerTools">
+        <button class="tool-btn" id="listenShortcut" aria-label="Chỉ nghe" title="Chỉ nghe" hidden></button>
         <button class="tool-btn" id="typeMenu" aria-label="Tùy chỉnh trang đọc">Aa</button>
         <button class="tool-btn" id="saveMark" aria-label="Đánh dấu trang"></button>
         <div class="tool-group" aria-label="Màu nền đọc">
@@ -470,7 +471,7 @@
       <div class="chapter-jumps">
         <label class="page-jump" id="chapterJump" for="chapterSelect" hidden>Đến chương <select id="chapterSelect" aria-label="Chọn chương muốn đọc"></select></label>
         <label class="page-jump" for="pageSelect">Đến trang <select id="pageSelect" aria-label="Chọn trang muốn đọc"><option value="0">Trang 1</option></select></label>
-        <button type="button" id="chapterListen" hidden disabled title="Tua và phát audiobook từ chương đang chọn">▶ Nghe chương</button>
+        <button type="button" id="chapterListen" hidden disabled title="Tua và phát audiobook từ chương đang chọn">Nghe chương</button>
       </div>
       <div class="page-nav-cluster">
         <button class="flip-button nav-arrow" id="prevPage" aria-label="Trang trước"><span class="nav-icon" aria-hidden="true">←</span><span class="nav-label">Trang trước</span></button>
@@ -482,20 +483,34 @@
 <div id="readingLine"></div>
 <audio id="abAudio" preload="metadata" playsinline></audio>
 <section class="ab-panel" id="abPanel" aria-label="Trình phát sách nói">
-  <div class="ab-title"><button class="forestBtn" id="expandAudio">Sách nói</button><span id="abType" style="font-size:10px;font-weight:400">MP3 / WAV</span></div>
-  <p class="ab-notice" id="abNotice">Đang kiểm tra bản sách nói...</p>
-  <div class="ab-player" id="abPlayer" hidden>
-    <input class="ab-seek" id="abSeek" type="range" min="0" max="1000" value="0" aria-label="Tua thời gian nghe" />
-    <div class="ab-time"><span id="abElapsed">00:00</span><span id="abSegment">Phần 1</span><span id="abDuration">00:00</span></div>
-    <div class="ab-ctrls">
-      <button id="abBack" type="button" aria-label="Lùi 15 giây">↶ 15</button>
-      <button id="abPlay" class="ab-play" type="button">▶ Phát</button>
-      <button id="abForward" type="button" aria-label="Tua 15 giây">15 ↷</button>
-      <label>Tốc độ <select id="abRate"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option><option value="2.5">2.5×</option></select></label>
+  <section class="sound-card playback" aria-labelledby="soundTitle">
+    <div class="ab-title">
+      <div><h2 id="soundTitle">Sách nói</h2><small id="abType">MP3 / WAV</small></div>
+      <button class="forestBtn" id="expandAudio" type="button" hidden>Chỉ nghe</button>
     </div>
-    <div id="raControls" class="ab-admin-actions" hidden><label><input id="raEnabled" type="checkbox"> Đọc đồng bộ (Read Along)</label><label><input id="raFollow" type="checkbox"> Tự lật trang</label><label><input id="raSeek" type="checkbox"> Chạm chữ để tua</label><label>Highlight <select id="raMode"><option value="word">Từng chữ</option><option value="sentence">Theo câu</option></select></label></div>
+    <p class="ab-notice" id="abNotice" role="status">Đang kiểm tra bản sách nói...</p>
+    <div class="ab-player" id="abPlayer" hidden>
+      <div id="abSegment"></div>
+      <input class="ab-seek" id="abSeek" type="range" min="0" max="1000" value="0" aria-label="Tua thời gian nghe" />
+      <div class="ab-time"><span id="abElapsed">00:00</span><span id="abDuration">00:00</span></div>
+      <div class="ab-ctrls">
+        <button id="abBack" type="button" aria-label="Lùi 15 giây">↶ 15</button>
+        <button id="abPlay" class="ab-play" type="button">Phát</button>
+        <button id="abForward" type="button" aria-label="Tiến 15 giây">15 ↷</button>
+      </div>
+    </div>
+  </section>
+  <section class="sound-card listening-options" aria-labelledby="optionsTitle" hidden>
+    <h2 id="optionsTitle">Cài đặt nghe và đọc</h2>
+    <label>Tốc độ phát<select id="abRate"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option><option value="2.5">2.5×</option></select></label>
+    <div id="raControls" hidden>
+      <label>Đọc đồng bộ<input id="raEnabled" type="checkbox" role="switch"><span class="switch-face" aria-hidden="true"></span></label>
+      <label>Kiểu tô sáng<select id="raMode"><option value="word">Từng chữ</option><option value="sentence">Theo câu</option></select></label>
+      <label>Tự lật trang<input id="raFollow" type="checkbox" role="switch"><span class="switch-face" aria-hidden="true"></span></label>
+      <label>Chạm chữ để tua<input id="raSeek" type="checkbox" role="switch"><span class="switch-face" aria-hidden="true"></span></label>
+    </div>
     <p id="raReadStatus" class="ab-notice" role="status"></p>
-  </div>
+  </section>
   <details id="abAdmin" class="ab-admin" hidden>
     <summary>⚙ Quản lý audio (chỉ Admin)</summary>
     <details class="ab-admin" id="chapterAdmin" open><summary>Audio theo từng chương (Beta 3)</summary>
@@ -555,16 +570,6 @@
     <button class="reader-admin-action" id="editCurrent" title="Chỉnh sửa cuốn sách" hidden aria-label="Chỉnh sửa cuốn sách"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4L16.5 3.5Z"/></svg><span>Chỉnh sửa sách này</span></button>
   </main>
 
-  <div id="mini" hidden>
-    <button id="openMini"><span id="miniArt"></span><span><b></b><small></small></span></button>
-    <button data-audio="abBack" aria-label="Lùi 15 giây"></button>
-    <button data-audio="abPlay" aria-label="Phát hoặc tạm dừng"></button>
-    <button data-audio="abForward" aria-label="Tiến 15 giây"></button>
-    <button id="miniSpeed" aria-label="Tốc độ"></button>
-    <button id="foldMini" aria-label="Thu gọn"></button>
-    <progress max="1000"></progress>
-  </div>
-  <button id="unfold" class="forestBtn" hidden aria-label="Mở thanh nghe"></button>
   <dialog id="sheet"></dialog>
   <footer class="footer shell" id="siteFooter"><span>© Mộc Thư — Một chốn bình yên giữa những con chữ.</span><span>Made for stories, made for you ✦</span></footer>
   <div class="modal-backdrop" id="modalBackdrop" hidden><div class="modal" id="modalContainer" role="dialog" aria-modal="true" aria-labelledby="modalHeading"></div></div>
@@ -698,7 +703,10 @@
       <span class="book-title">${escapeHTML(book.title)}</span><span class="book-by">${escapeHTML(book.author||'Khuyết danh')}</span>
       <button class="read-btn" data-open-id="${escapeHTML(book.id)}">${state.progress[book.id]>0?'Đọc tiếp':'Mở sách'} <span>↗</span></button></article>`).join('')
       : `<div class="no-books"><h2>Thư viện còn trống</h2><p>Đăng nhập admin và tạo cuốn sách đầu tiên nhé.</p></div>`;
-    filterShelf();paintMini();
+    filterShelf();
+    const savedAudio=featured&&(readJSON(chapterPositionKey(featured.id),null)||readJSON(abLocalKey(featured.id),null));
+    const audioLabel=savedAudio?'Nghe tiếp · '+fmtTime(savedAudio.seconds):'Nghe sách';
+    $('#featuredListen').title=audioLabel;$('#featuredListen').setAttribute('aria-label',audioLabel);
     $('#adminButtonText').textContent=state.admin?'Quản lý Admin':'Đăng nhập Admin';
     updateGeminiPanel();
   }
@@ -954,7 +962,7 @@
     clearGeminiAudio();
     ttsStop('Nhấn Nghe để đọc từ trang hiện tại.');
     const book=bookById(id); if (!book) return;
-    save('mocthu-last-book',id);folded=false;$('#readerView').classList.remove('quiet');
+    save('mocthu-last-book',id);$('#readerView').classList.remove('quiet');
     state.currentId=id; state.flipping=false;state.pages=[];state.chapterAnchor=null;state.chapterContent=null;state.chapters=[];state.chapterOffsets=[];
     $('#libraryView').hidden=true; $('#readerView').hidden=false; $('#siteFooter').hidden=true; document.body.classList.add('reader-open');
     $('#libraryNav').classList.remove('active'); $('#continueNav').classList.add('active');
@@ -962,7 +970,7 @@
     $('#editCurrent').hidden=!state.admin; updateGeminiPanel(); applyPrefs();
     setImmersive(!isMobile()&&!!state.prefs.immersive,{layout:false,savePref:false});
     requestAnimationFrame(()=>{ repaginate(true); window.scrollTo({top:0,behavior:'instant'}); });
-    loadAudiobook(id).finally(paintMini);
+    loadAudiobook(id);
     // Recalculate pages after Literata has loaded, preventing clipped text.
     if (document.fonts?.load) {
       document.fonts.load('400 17px Literata').then(()=>{
@@ -1449,10 +1457,10 @@ function paintAudiobook(data){
   if(localStorage.getItem('mocthu-readalong-seek-v1')===null)$('#raSeek').checked=data.mode==='chapters';
   ab.mode=data.mode;ab.status=data.status;ab.parts=Array.isArray(data.parts)?data.parts:[];
   const ready=data.status==='ready' && ab.parts.some(p=>p.url);
-  if(ab.mode==='chapters'){$('#abType').textContent='Audio từng chương';$('#abNotice').textContent=ready?'Audio phát theo từng chương; dừng ở chương chưa có audio.':'Chưa có audio chương phù hợp.';$('#abPlayer').hidden=!ready;$('#abProgress').hidden=true;refreshAudiobookAdmin();updateChapterListen();return;}
+  if(ab.mode==='chapters'){$('#abType').textContent='Audio theo chương';$('#abNotice').textContent=ready?'':'Chưa có audio chương phù hợp.';$('#abPlayer').hidden=!ready;$('#abProgress').hidden=true;refreshAudiobookAdmin();updateChapterListen();return;}
   $('#abType').textContent=ab.mode==='uploaded'?'File MP3/WAV':ab.mode==='generated'?'Gemini TTS':'Chưa có audio';
   const notice=$('#abNotice');
-  if(ready) notice.textContent='Bản nghe đã được lưu trên máy chủ. Khi quay lại, web sẽ khôi phục vị trí nghe của thiết bị này.';
+  if(ready)notice.textContent='';
   else if(data.status==='generating') notice.textContent='Đang tạo sách nói ('+ab.parts.length+'/'+data.totalParts+' đoạn). Admin có thể tiếp tục tạo.';
   else if(data.status==='stale') notice.textContent='Nội dung sách đã được chỉnh sửa; bản giọng Gemini cũ cần tạo lại.';
   else notice.textContent='Cuốn sách này chưa có bản audio. Admin có thể tạo giọng hoặc tải MP3/WAV lên.';
@@ -1528,7 +1536,7 @@ async function abSelectPart(index,second=0,autoplay=false,seekChapter=null,prepa
   abAudio.load();
   $('#abSegment').textContent=ab.mode==='chapters'?clip.label:ab.parts.length>1?`Đoạn ${index+1}/${ab.parts.length}`:'Toàn bộ sách';
   if(ab.mode==='chapters'){const sync=raLoadChapter(clip,prepared);updateChapterListen();if(seekChapter){const rev=ab.revision;await sync;if(ab.revision!==rev||ab.selection!==selection||ab.parts[ab.part]!==clip||abAudio.src!==clip.url)return;const cue=chapterCue(ra.rows,seekChapter);if(!cue){$('#abNotice').textContent='Chưa có timestamp đầu chương; nhấn Phát để nghe từ đầu file.';return;}const sec=cue[1]/1000;if(abAudio.readyState>=1){abAudio.currentTime=sec;saveAudioPosition();}else ab.pendingSecond=sec;}if(autoplay&&!prepared&&!browsing&&$('#raFollow').checked&&!state.flipping){const word=seekChapter?.word??clip.word;const page=chapterPageAt(state.chapterOffsets,word);if(page>=0)jumpSpread(Math.floor(page/step()),word);}}
-  $('#abPlay').textContent='▶ Phát';
+  $('#abPlay').classList.remove('is-playing');$('#abPlay').textContent='Phát';
   if(ab.mode==='chapters'&&!navigator.connection?.saveData&&ab.parts[index+1]?.url){const next=ab.parts[index+1];if(!next.durationMs){const probe=new Audio();probe.preload='metadata';probe.onloadedmetadata=()=>{if(Number.isFinite(probe.duration)&&probe.duration>0&&ab.parts.includes(next)){next.durationMs=probe.duration*1000;abPaintTime();}probe.removeAttribute('src');probe.load();};probe.onerror=()=>{probe.removeAttribute('src');};probe.src=next.url;}}
   if(autoplay){try{await abAudio.play();}catch{if(ab.selection!==selection||ab.parts[ab.part]!==clip)return;$('#abNotice').textContent='Nhấn Phát để nghe đoạn tiếp theo (iOS có thể yêu cầu thao tác khi khóa màn hình).';}}
 }
@@ -1572,8 +1580,8 @@ abAudio.addEventListener('timeupdate',()=>{
   abPaintTime();
   if(Date.now()-ab.lastSave>12000){ab.lastSave=Date.now();saveAudioPosition();}
 });
-abAudio.addEventListener('play',()=>{$('#abPlay').textContent='⏸ Tạm dừng';});
-abAudio.addEventListener('pause',()=>{$('#abPlay').textContent='▶ Phát';saveAudioPosition();});
+abAudio.addEventListener('play',()=>{$('#abPlay').classList.add('is-playing');$('#abPlay').textContent='Tạm dừng';});
+abAudio.addEventListener('pause',()=>{$('#abPlay').classList.remove('is-playing');$('#abPlay').textContent='Phát';saveAudioPosition();});
 async function abPlayGap(){
   saveAudioPosition();raClearMark();ab.gap=true;ab.switching=true;abAudio.src='/chapter-gap-5s.wav';abAudio.playbackRate=Number($('#abRate').value)||1;abAudio.load();$('#abSegment').textContent='Nghỉ giữa chương';
   try{await abAudio.play();}catch{$('#abNotice').textContent='Nhấn Phát để tiếp tục khoảng nghỉ.';}
@@ -1583,7 +1591,7 @@ abAudio.addEventListener('ended',async()=>{
   if(ab.mode==='chapters'&&ab.parts[ab.part+1]?.url){await abPlayGap();return;}
   if(ab.part+1<ab.parts.length&&ab.parts[ab.part+1]?.url){await abSelectPart(ab.part+1,0,true);saveAudioPosition();}
   else if(ab.mode==='chapters'&&ab.part+1<ab.parts.length){$('#abNotice').textContent='Chương tiếp theo chưa có audio.';saveAudioPosition();}
-  else{$('#abPlay').textContent='▶ Nghe lại';saveAudioPosition();}
+  else{$('#abPlay').classList.remove('is-playing');$('#abPlay').textContent='Nghe lại';saveAudioPosition();}
 });
 $('#abPlay').addEventListener('click',async()=>{
   if(!abAudio.getAttribute('src'))return;
@@ -1899,7 +1907,7 @@ async function raLoadChapter(clip,prepared=null){
         if(other?.url&&other.sync==='ready')chapterTiming(other).catch(()=>{});
       }
     }
-    $('#raControls').hidden=false;updateChapterListen();$('#raReadStatus').textContent='Read Along '+clip.label+': '+Math.round(rows.length/m.tokenCount*100)+'% cụm chữ có timestamp.';if(!state.flipping)renderSpread();if(!abAudio.paused)raLoop();
+    $('#raControls').hidden=false;updateChapterListen();$('#raReadStatus').textContent='Đã đồng bộ '+Math.round(rows.length/m.tokenCount*100)+'% cụm chữ trong chương.';if(!state.flipping)renderSpread();if(!abAudio.paused)raLoop();
   }catch(e){if(current()){ra.rows=[];ra.manifest=null;$('#raReadStatus').textContent='Không tải được Read Along: '+e.message;renderSpread();}}
 }
 $('#chapterLayoutSave').addEventListener('click',async()=>{if(!state.admin||!ab.bookId||ab.chapterCatalog?.enabled)return;try{await abPost('chapterLayout',{layout:$('#chapterLayout').value});await loadChapterCatalog(ab.bookId,true);}catch(e){$('#chapterAdminStatus').textContent=e.message;}});
@@ -1943,7 +1951,7 @@ $('#raAnalyze').addEventListener('click',()=>raStart());$('#raStop').addEventLis
 
 // Forest interface. The original audio element owns playback, persistence and Read Along.
 const sheet=$('#sheet');
-let folded=false,sleepTimer=0,sleepUntil=0;
+let sleepTimer=0,sleepUntil=0;
 const glyphs={
  book:'M12 5Q7 2 2 4V20Q7 18 12 21Q17 18 22 20V4Q17 2 12 5V21',
  phones:'M3 16V12a9 9 0 0 1 18 0v4M3 14h4v7H5q-2 0-2-2zM21 14h-4v7h2q2 0 2-2z',
@@ -1963,7 +1971,7 @@ $('#night').onclick=()=>{
   const on=document.documentElement.dataset.forest!=='dark';save('mocthu-night',on);setNight(on);
   if(state.prefs.theme!=='sepia'){state.prefs.theme=on?'dark':'light';applyPrefs();}
 };
-for(const [id,k] of [['startNav','home'],['libraryNav','shelf'],['personalNav','user'],['featuredListen','phones'],['expandAudio','phones'],['unfold','phones'],['saveMark','mark'],['foldMini','down']])$('#'+id).insertAdjacentHTML('afterbegin',icon(k));
+for(const [id,k] of [['startNav','home'],['libraryNav','shelf'],['personalNav','user'],['featuredListen','phones'],['expandAudio','phones'],['listenShortcut','phones'],['saveMark','mark']])$('#'+id).insertAdjacentHTML('afterbegin',icon(k));
 $('#adminButton').setAttribute('aria-label','Tài khoản Admin');
 function filterShelf(){
   const q=$('#bookSearch').value.trim().toLowerCase();
@@ -2040,7 +2048,7 @@ $('#typeMenu').onclick=()=>{
     Object.assign(p,{sans:!!$('#family').selectedIndex,font:+$('#fontScale').value,leading:+$('#leading').value,inset:+$('#inset').value,theme:$('#paperTone').value});
     applyPrefs();repaginate(false);rememberProgress();
   });
-  $('#goAudio').onclick=()=>{sheet.close();$('#abPanel').scrollIntoView({block:'center'});};
+  $('#goAudio').onclick=()=>{sheet.close();$('#abPanel').scrollIntoView({block:'start'});};
 };
 let touchOrigin;
 $('#bookShell').addEventListener('touchstart',e=>{touchOrigin=e.touches.length===1?e.touches[0]:null;},{passive:true});
@@ -2061,29 +2069,10 @@ function listenBook(b){
   requestAnimationFrame(()=>{if(state.currentId===b.id)openPlayer();});
 }
 $('#featuredListen').onclick=()=>listenBook(resumeBook());
-function paintMini(){
-  const library=$('#readerView').hidden,b=library?resumeBook():bookById(ab.bookId);
-  const pos=library&&b&&(readJSON(chapterPositionKey(b.id),null)||readJSON(abLocalKey(b.id),null));
-  const visible=b&&(library?!!pos:!$('#abPlayer').hidden);
-  $('#mini').hidden=!visible||folded;$('#unfold').hidden=!visible||!folded;
-  if(!visible)return;
-  $('#miniArt').style.backgroundImage='url('+artwork(b)+')';
-  $('#openMini b').textContent=b.title;
-  $('#miniSpeed').textContent=$('#abRate').value+'×';
-  $$('#mini [data-audio]').forEach(el=>el.hidden=library);
-  $('#miniSpeed').hidden=library;
-  $('#mini progress').hidden=library;
-  if(library)$('#openMini small').textContent='Nghe tiếp · '+fmtTime(pos.seconds);
-  else syncPlayer();
-}
 function syncPlayer(){
   if($('#readerView').hidden)return;
   const value=$('#abSeek').value,name=$('#abSegment').textContent,elapsed=$('#abElapsed').textContent;
   const playing=!abAudio.paused;
-  if(!$('#mini').hidden){
-    $('#openMini small').textContent=name+' · '+elapsed;
-    $('#mini progress').value=value;
-  }
   $$('[data-audio="abPlay"]').forEach(btn=>{
     if(btn.dataset.playing!==String(playing)){btn.dataset.playing=playing;btn.innerHTML=icon(playing?'pause':'play');}
   });
@@ -2100,7 +2089,7 @@ function syncPlayer(){
 }
 function openPlayer(){
   const b=bookById(ab.bookId);if(!b)return;
-  panel('Sách nói','<div class="bookInfo">'+coverHTML(b)+'<h2>'+escapeHTML(b.title)+'</h2><p id="fullLabel"></p><small id="fullState"></small></div><div id="fullControls"><input id="fullSeek" type="range" min="0" max="1000" aria-label="Vị trí nghe"><div id="fullTime"></div><div class="actions"><button data-audio="abBack">↶ 15</button><button data-audio="abPlay" aria-label="Phát hoặc tạm dừng"></button><button data-audio="abForward">15 ↷</button></div><div class="actions"><select id="fullRate" aria-label="Tốc độ">'+$('#abRate').innerHTML+'</select><button id="readAlong">Đọc cùng</button><select id="timer" aria-label="Hẹn giờ"><option value="0">Hẹn giờ</option><option value="5">5 phút</option><option value="15">15 phút</option><option value="30">30 phút</option><option value="60">60 phút</option></select></div><select id="fullChapters" aria-label="Chọn chương"></select></div>','nowPlaying');
+  panel('Chỉ nghe','<div class="bookInfo">'+coverHTML(b)+'<h2>'+escapeHTML(b.title)+'</h2><p id="fullLabel"></p><small id="fullState"></small></div><div id="fullControls"><input id="fullSeek" type="range" min="0" max="1000" aria-label="Vị trí nghe"><div id="fullTime"></div><div class="actions"><button data-audio="abBack">↶ 15</button><button data-audio="abPlay" aria-label="Phát hoặc tạm dừng"></button><button data-audio="abForward">15 ↷</button></div><div class="actions"><select id="fullRate" aria-label="Tốc độ">'+$('#abRate').innerHTML+'</select><button id="readAlong">Đọc cùng</button><select id="timer" aria-label="Hẹn giờ"><option value="0">Hẹn giờ</option><option value="5">5 phút</option><option value="15">15 phút</option><option value="30">30 phút</option><option value="60">60 phút</option></select></div><select id="fullChapters" aria-label="Chọn chương"></select></div>','nowPlaying');
   sheet.style.setProperty('--art','url('+artwork(b)+')');
   $('#fullRate').onchange=e=>{$('#abRate').value=e.target.value;$('#abRate').dispatchEvent(new Event('change'));};
   for(const type of ['input','change','pointercancel'])$('#fullSeek').addEventListener(type,e=>{
@@ -2121,13 +2110,8 @@ function openPlayer(){
   };
   syncPlayer();
 }
-$('#mini [data-audio="abBack"]').textContent='↶15';$('#mini [data-audio="abForward"]').textContent='15↷';
-$('#expandAudio').onclick=openPlayer;
-$('#openMini').onclick=()=>$('#readerView').hidden?listenBook(resumeBook()):openPlayer();
-$('#foldMini').onclick=()=>{folded=true;paintMini();};
-$('#unfold').onclick=()=>{folded=false;paintMini();};
-$('#miniSpeed').onclick=()=>{const el=$('#abRate');el.selectedIndex=(el.selectedIndex+1)%el.options.length;el.dispatchEvent(new Event('change'));};
-$('#abRate').addEventListener('change',paintMini);
+$('#expandAudio').onclick=$('#listenShortcut').onclick=openPlayer;
+$('#abRate').addEventListener('change',syncPlayer);
 abAudio.addEventListener('error',()=>{
   if(!ab.bookId||!abAudio.error||!abAudio.getAttribute('src'))return;
   $('#abNotice').textContent='Không tải được tệp âm thanh. Hãy kiểm tra kết nối và mở lại sách.';
@@ -2135,7 +2119,11 @@ abAudio.addEventListener('error',()=>{
 });
 document.addEventListener('click',e=>{const btn=e.target.closest('[data-audio]');if(btn)$('#'+btn.dataset.audio).click();});
 for(const event of ['play','pause','timeupdate','loadedmetadata','emptied','error'])abAudio.addEventListener(event,syncPlayer);
-new MutationObserver(()=>{paintMini();syncPlayer();}).observe($('#abPlayer'),{attributes:true,attributeFilter:['hidden']});
+function updateAudioButtons(){
+  $('.listening-options').hidden=$('#listenShortcut').hidden=$('#expandAudio').hidden=$('#abPlayer').hidden;
+  syncPlayer();
+}
+new MutationObserver(updateAudioButtons).observe($('#abPlayer'),{attributes:true,attributeFilter:['hidden']});
 new MutationObserver(syncPlayer).observe($('#abNotice'),{childList:true,subtree:true});
 
   renderLibrary();initializeServerMode();
