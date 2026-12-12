@@ -70,7 +70,6 @@ button.forestBtn,.intro .forestBtn,#sheet .forestBtn,#sheet [data-audio=abPlay]{
 #readerView[data-theme=dark] .ab-seek{accent-color:#f7f5ef}
 #readerView{padding-bottom:42px}
 #readerView .paper-text{font-family:var(--typeface);line-height:var(--leading);padding-inline:var(--inset)}
-#readingLine{height:3px;background:#91b69a;position:fixed;bottom:0;left:0;max-width:100%;z-index:30}
 #readerView.quiet #readerControls,#readerView.quiet #readerBottom{visibility:hidden}
 #saveMark[aria-pressed=true] svg{fill:currentColor}
 #readerTools{flex-wrap:wrap}

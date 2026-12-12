@@ -480,7 +480,6 @@
       </div>
     </div>
 
-<div id="readingLine"></div>
 <audio id="abAudio" preload="metadata" playsinline></audio>
 <section class="ab-panel" id="abPanel" aria-label="Trình phát sách nói">
   <section class="sound-card playback" aria-labelledby="soundTitle">
@@ -2133,7 +2132,6 @@ $('#booksGrid').addEventListener('click',e=>{const el=e.target.closest('[data-de
 const marks=readJSON('mocthu-bookmarks',[]);
 function paintPage(){
   const word=state.chapterOffsets[state.pageIndex]?.start||0;
-  $('#readingLine').style.width=100*Math.min(1,(state.pageIndex+step())/Math.max(state.pages.length,step()))+'%';
   $('#saveMark').setAttribute('aria-pressed',String(marks.some(m=>m.id===state.currentId&&m.word===word)));
 }
 $('#saveMark').onclick=()=>{
