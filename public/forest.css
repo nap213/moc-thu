@@ -59,8 +59,17 @@ button.forestBtn,.intro .forestBtn,#sheet .forestBtn,#sheet [data-audio=abPlay]{
 #sheet .entry{display:block;width:100%;padding:15px 0;text-align:left;border-bottom:1px solid var(--line);line-height:1.6}
 .bookInfo{text-align:center;line-height:1.65}.bookInfo h2{font:600 24px/1.4 var(--serif);margin:10px 0}.bookInfo .jacket{width:min(47vw,200px);margin:auto}
 #sheet .actions{justify-content:center;margin:20px 0;flex-wrap:wrap}
-#sheet.nowPlaying{width:100%;max-width:100%;height:100dvh;max-height:100dvh;border-radius:0;background:linear-gradient(#112d24a6,#0d1c19f9),var(--art) center/cover;color:#f7f5ef;isolation:isolate;padding-inline:max(5vw,calc(50vw - 220px))}
-.nowPlaying:before{content:'';position:fixed;inset:0;backdrop-filter:blur(32px);z-index:-1}
+/* Audio-only owns the viewport; the edge colour also drives Safari's page canvas. */
+:root{--audio-edge:#0B1913}
+html:has(#sheet.nowPlaying[open]){overflow:hidden;background:var(--audio-edge)}
+html:has(#sheet.nowPlaying[open]) body{background:var(--audio-edge)}
+#sheet.nowPlaying{position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100vh;height:100dvh;max-height:none;border-radius:0;background:var(--audio-edge);color:#f7f5ef;isolation:isolate;padding:0;overflow:hidden;overscroll-behavior:none}
+#sheet.nowPlaying[open]{display:flex;flex-direction:column}
+#sheet.nowPlaying::backdrop{background:var(--audio-edge)}
+#sheet.nowPlaying::before{content:'';position:absolute;inset:0;pointer-events:none;background:var(--art,none) center/cover no-repeat;filter:blur(32px);opacity:.45;z-index:0}
+#sheet.nowPlaying::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,var(--audio-edge) 0%,rgba(11,25,19,.25) 22%,rgba(11,25,19,.45) 50%,var(--audio-edge) 100%);z-index:0}
+.nowPlayingScroll{position:relative;z-index:1;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;padding:calc(22px + env(safe-area-inset-top)) max(5vw,calc(50vw - 220px),env(safe-area-inset-right)) calc(35px + env(safe-area-inset-bottom)) max(5vw,calc(50vw - 220px),env(safe-area-inset-left))}
+.nowPlayingScroll::-webkit-scrollbar{display:none}
 .nowPlaying .jacket{width:min(62vw,33svh,280px);margin:3svh auto}
 #sheet [data-audio=abPlay]{width:64px;height:64px}
 #fullSeek,#fullChapters{width:100%;accent-color:#f7f5ef}

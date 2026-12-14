@@ -406,7 +406,7 @@
     }
 
   </style>
-<link rel="stylesheet" href="/forest.css?v=240b3r5">
+<link rel="stylesheet" href="/forest.css?v=240b3r6-audio-edge">
 </head>
 <body>
   <header class="site-header" id="siteHeader">
@@ -934,8 +934,9 @@
 
   function syncBrowserTheme(inReader) {
     const root=document.documentElement;
-    const theme=inReader?state.prefs.theme:'library';
-    const color=inReader?getComputedStyle($('#readerView')).getPropertyValue('--reader-bg').trim():getComputedStyle(root).getPropertyValue('--bg').trim();
+    const audioOnly=!!$('#sheet.nowPlaying[open]');
+    const theme=audioOnly?'dark':inReader?state.prefs.theme:'library';
+    const color=audioOnly?getComputedStyle(root).getPropertyValue('--audio-edge').trim():inReader?getComputedStyle($('#readerView')).getPropertyValue('--reader-bg').trim():getComputedStyle(root).getPropertyValue('--bg').trim();
     if(!color)return;
     if(root.style.getPropertyValue('--browser-bg')!==color)root.style.setProperty('--browser-bg',color);
     root.dataset.browserTheme=theme;
@@ -2102,15 +2103,18 @@ function shelf(all){
 $('#startNav').onclick=()=>shelf(false);$('#bookSearch').oninput=filterShelf;
 function panel(title,html,kind=''){
   sheet.className=kind;
-  sheet.innerHTML='<div class="sheetTop"><strong id="sheetHeading" tabindex="-1" autofocus>'+escapeHTML(title)+'</strong><button aria-label="Đóng" id="dismiss">×</button></div>'+html;
+  const content='<div class="sheetTop"><strong id="sheetHeading" tabindex="-1" autofocus>'+escapeHTML(title)+'</strong><button aria-label="Đóng" id="dismiss">×</button></div>'+html;
+  sheet.innerHTML=kind==='nowPlaying'?'<div class="nowPlayingScroll">'+content+'</div>':content;
   $('#dismiss').onclick=()=>sheet.close();
   sheet.setAttribute('aria-labelledby','sheetHeading');
   if(!sheet.open)sheet.showModal();
   sheet.scrollTop=0;
+  if(kind==='nowPlaying')$('.nowPlayingScroll').scrollTop=0;
+  syncBrowserTheme(!$('#readerView').hidden);
   $('#sheetHeading').focus({preventScroll:true});
 }
 sheet.onclick=e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close();};
-sheet.onclose=()=>{if(sheet.open)return;sheet.replaceChildren();sheet.className='';};
+sheet.onclose=()=>{if(sheet.open)return;sheet.replaceChildren();sheet.className='';syncBrowserTheme(!$('#readerView').hidden);};
 function readAt(b,n){
   sheet.close();openBook(b.id);
   if(n!=null)requestAnimationFrame(()=>{if(state.currentId===b.id)jumpChapter(String(n));});
