@@ -527,12 +527,13 @@
     </details>
     <progress id="abUploadProgress" max="100" value="0" hidden></progress>
     <p id="abUploadStats" class="ab-notice" role="status" hidden></p>
-    <div class="ab-admin-actions"><button id="abOldUploads" type="button">Dọn audio cũ trong Blob</button><button id="abOldMore" type="button" hidden>Xem thêm</button></div>
-    <p id="abOldStatus" class="ab-notice" role="status" hidden></p><div id="abOldList"></div>
     <div class="ab-admin-actions"><label>Giọng Gemini <select id="abVoice"><option value="Kore">Kore</option><option value="Aoede">Aoede</option><option value="Puck">Puck</option><option value="Charon">Charon</option></select></label><button id="abGenerate" type="button">✨ Tạo giọng cho toàn sách</button><button id="abStopGenerate" type="button" hidden>⏹ Dừng sau đoạn hiện tại</button></div>
     <progress id="abProgress" value="0" max="1" hidden></progress>
     <p id="abAdminStatus" class="ab-notice" role="status">Nếu đang tạo dở, bấm tạo lại để tiếp tục. Giữ trang này mở trong lúc xử lý.</p>
     <p class="ab-notice">Khi chỉnh sửa nội dung sách, audio Gemini cũ sẽ được đánh dấu cần tạo lại. Upload file MP3 là cách ổn định nhất khi muốn nghe liên tục lúc khóa màn hình iPhone.</p></div>
+    <p class="ab-notice">Mục dọn Blob chỉ kiểm tra file MP3/WAV tải lên cho toàn sách, không quét file riêng từng chương.</p>
+    <div class="ab-admin-actions"><button id="abOldUploads" type="button">Dọn audio cũ trong Blob</button><button id="abOldMore" type="button" hidden>Xem thêm</button></div>
+    <p id="abOldStatus" class="ab-notice" role="status" hidden></p><div id="abOldList"></div>
   </details>
 </section>
     <section class="tts-panel" id="ttsPanel" aria-label="Đọc sách bằng giọng nói">
