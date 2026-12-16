@@ -7,9 +7,9 @@
   <title>Mộc Thư — Đọc và nghe sách</title>
   <script>
     // Only published reader data; never store audio bytes, session, drafts or progress here.
-    // First visit uses the same CDN path. Repeat visits check a tiny version response.
+    // Repeat visits must validate the cached revision with the server before rendering.
     window.mocThuPublicCache=(()=>{
-      const DB='mocthu-public-reader-v1', LIMIT=8_000_000, MAX_AUDIO=3;
+      const DB='mocthu-public-reader-v2', LIMIT=8_000_000, MAX_AUDIO=3;
       let opening;
       function db(){return opening||(opening=new Promise((resolve,reject)=>{
         if(!window.indexedDB){reject(Error('No IndexedDB'));return;}
@@ -23,11 +23,11 @@
           const d=await db(),tx=d.transaction('entries','readwrite'),store=tx.objectStore('entries');
           store.put({at:Date.now(),data},key);
           const entries=[];const cursor=store.openCursor();cursor.onsuccess=()=>{const c=cursor.result;if(c){if(String(c.key).startsWith('audio:'))entries.push({key:c.key,at:c.value.at});c.continue();}else{entries.sort((a,b)=>b.at-a.at);for(const e of entries.slice(MAX_AUDIO))store.delete(e.key);}};
-        }catch{ /* Storage may be unavailable or full; normal CDN reads still work. */ }};
+        }catch{ /* Storage may be unavailable or full; network reads still work. */ }};
         if('requestIdleCallback' in window)requestIdleCallback(write,{timeout:1500});else setTimeout(write,0);
       }
       async function drop(key){try{const d=await db();d.transaction('entries','readwrite').objectStore('entries').delete(key);}catch{}}
-      async function request(url){const r=await fetch(url,{credentials:'omit'});const data=await r.json();if(!r.ok)throw Object.assign(Error(data.error||'Không tải được dữ liệu'),{status:r.status});return data;}
+      async function request(url){const r=await fetch(url,{credentials:'omit',cache:'no-store'});const data=await r.json();if(!r.ok)throw Object.assign(Error(data.error||'Không tải được dữ liệu'),{status:r.status});return data;}
       async function load(key,url,field,cached,valid){
         if(cached&&valid(cached)&&typeof cached[field]==='string'){
           const meta=await request(url+'&version=1');
@@ -40,9 +40,9 @@
       }
       return {get,put,drop,load};
     })();
-    const publicLibraryValid=d=>Array.isArray(d?.books)&&typeof d.revision==='string'&&d.books.every(b=>typeof b.id==='string'&&typeof b.content==='string');
+    const publicLibraryValid=d=>Array.isArray(d?.books)&&typeof d.revision==='string'&&d.books.every(b=>typeof b.id==='string'&&typeof b.content==='string'&&(b.visibility===undefined||b.visibility==='public'));
     window.mocThuLibraryCached=window.mocThuPublicCache.get('library').then(d=>publicLibraryValid(d)?d:null);
-    window.mocThuLibraryRequest=window.mocThuLibraryCached.then(cached=>window.mocThuPublicCache.load('library','/api/books?reader=1','revision',cached,publicLibraryValid)).then(data=>({data}),error=>({error}));
+    window.mocThuLibraryRequest=window.mocThuLibraryCached.then(cached=>window.mocThuPublicCache.load('library','/api/books?reader=1&visibility=1','revision',cached,publicLibraryValid)).then(data=>({data}),error=>({error}));
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -135,6 +135,8 @@
     .book-meta { display:flex; justify-content:space-between; margin-top:14px; gap:4px; align-items:center; }
     .book-genre { text-transform:uppercase; font-size:9px; font-weight:700; letter-spacing:.13em; color:#9e8465; }
     .book-pages { color:#9b9c92; font-size:10px; }
+    .visibility-label { display:block; font-size:12px; margin:4px 0; color:inherit; opacity:.8; }
+    #bookVisibility { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; color:inherit; background:var(--bg); }
     .book-title { display:block; margin:7px 0 6px; font:600 25px/1.03 var(--serif); min-height:51px; }
     .book-by { display:block; font-size:10px; color:#94958d; margin-bottom:16px; }
     .read-btn { display:flex; justify-content:space-between; align-items:center; border:0; border-top:1px solid #e7e4dd; width:100%; padding:13px 0 0; background:transparent; font-size:11px; font-weight:700; color:var(--green); }
@@ -609,8 +611,7 @@
     // Session is private and must not block the first public render.
     const sessionRequest=fetch('/api/session',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
     try {
-      const cached=await window.mocThuLibraryCached;delete window.mocThuLibraryCached;
-      if(cached){state.books=cached.books.map(normalizeBook);state.revision=cached.revision;state.libraryStatus='ready';renderLibrary();}
+      delete window.mocThuLibraryCached; // Never render an unverified saved library.
       const result=await window.mocThuLibraryRequest;delete window.mocThuLibraryRequest;
       if(result.error)throw result.error;
       const data=result.data;
@@ -619,7 +620,7 @@
       renderLibrary();if(old&&!$('#readerView').hidden){const fresh=bookById(old.id);if(!fresh)showLibrary();else if(fresh.content!==old.content)openBook(fresh.id);}
       if(state.books[0]&&($('#readerView').hidden||state.currentId!==state.books[0].id))prefetchReader(state.books[0]);
     } catch(e) {
-      if(state.libraryStatus==='ready')toast('Đang dùng thư viện đã lưu; chưa kiểm tra được bản mới.');else{state.libraryStatus='error';renderLibrary();toast('Lỗi tải thư viện chung: '+e.message);}
+      state.books=[];state.libraryStatus='error';renderLibrary();toast('Chưa xác minh được quyền truy cập thư viện: '+e.message);
     }
     const session=await sessionRequest;
     if(session?.server&&session.admin){
@@ -647,6 +648,15 @@
     }
     if(!save(KEYS.books,nextBooks))return false;
     state.books=nextBooks;return true;
+  }
+  async function changeBookVisibility(bookId,visibility) {
+    if(!state.admin||!state.serverMode)return false;
+    try {
+      const r=await fetch('/api/books',{method:'PATCH',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({bookId,visibility,revision:state.revision})});
+      const data=await r.json();if(!r.ok)throw Error(data.error||'Không thể đổi quyền hiển thị');
+      state.books=data.books.map(normalizeBook);state.revision=data.revision;readerPrefetch=null;return true;
+    } catch(e){toast('Không thể đổi quyền hiển thị: '+e.message);return false;}
   }
   const bookById = id => state.books.find(b=>b.id===id);
   const isMobile = () => window.matchMedia('(max-width:760px)').matches;
@@ -709,7 +719,7 @@
     $('#booksGrid').innerHTML=state.books.length ? state.books.map(book=>`
       <article class="book-item"><button class="detailCover" data-detail="${escapeHTML(book.id)}" aria-label="Chi tiết ${escapeHTML(book.title)}">${coverHTML(book)}</button>
       <div class="book-meta"><span class="book-genre">${escapeHTML(book.genre||'Sách')}</span><span class="book-pages">~${bookTeaserPages(book)} trang</span></div>
-      <span class="book-title">${escapeHTML(book.title)}</span><span class="book-by">${escapeHTML(book.author||'Khuyết danh')}</span>
+      <span class="book-title">${escapeHTML(book.title)}</span>${state.admin?`<small class="visibility-label">${book.visibility==='private'?'🔒 Riêng tư':'🌐 Công khai'}</small>`:''}<span class="book-by">${escapeHTML(book.author||'Khuyết danh')}</span>
       <button class="read-btn" data-open-id="${escapeHTML(book.id)}">${state.progress[book.id]>0?'Đọc tiếp':'Mở sách'} <span>↗</span></button></article>`).join('')
       : `<div class="no-books"><h2>Thư viện còn trống</h2><p>Đăng nhập admin và tạo cuốn sách đầu tiên nhé.</p></div>`;
     filterShelf();
@@ -1311,6 +1321,7 @@
     openModal(modalHeader(b?'Chỉnh sửa cuốn sách':'Tạo một cuốn sách','Dán nội dung dài vào ô văn bản; trang sách sẽ tự chia theo kích thước màn hình.')+
       `<form id="editorForm"><div class="field-row"><div class="field"><label for="bookTitle">Tên sách *</label><input id="bookTitle" maxlength="120" required value="${escapeHTML(b?.title||'')}" placeholder="Tên câu chuyện" /></div><div class="field"><label for="bookAuthor">Tác giả</label><input id="bookAuthor" maxlength="100" value="${escapeHTML(b?.author||'')}" placeholder="Tên tác giả" /></div></div>
       <div class="field-row"><div class="field"><label for="bookGenre">Thể loại</label><input id="bookGenre" maxlength="50" value="${escapeHTML(b?.genre||'')}" placeholder="Viễn tưởng, tản văn..." /></div><div class="field"><label for="bookDescription">Giới thiệu ngắn</label><input id="bookDescription" maxlength="220" value="${escapeHTML(b?.description||'')}" placeholder="Một dòng giới thiệu..." /></div></div>
+      <div class="field"><label for="bookVisibility">Quyền hiển thị</label><select id="bookVisibility"><option value="public" ${b&&b.visibility!=='private'?'selected':''}>Công khai — mọi người</option><option value="private" ${!b||b.visibility==='private'?'selected':''}>Riêng tư — chỉ Admin</option></select><small>Riêng tư ẩn sách và chặn truy cập qua API. Link ảnh/audio Blob công khai đã biết vẫn có thể mở.</small></div>
       <div class="field"><label>Ảnh bìa</label>
         <div class="cover-editor"><div id="coverPreview"></div><div class="cover-fields">
           <input id="coverInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
@@ -1336,7 +1347,7 @@
     const existing=state.editingId?bookById(state.editingId):null;
     const book={id:existing?.id||('b'+Date.now()+'-'+Math.random().toString(36).slice(2,6)),title,content,
       author:normalizeVN($('#bookAuthor').value).trim()||'Khuyết danh',genre:normalizeVN($('#bookGenre').value).trim()||'Sách',
-      description:normalizeVN($('#bookDescription').value).trim(),cover:Number($('#coverPalette').dataset.selected)||0};
+      description:normalizeVN($('#bookDescription').value).trim(),visibility:$('#bookVisibility').value,cover:Number($('#coverPalette').dataset.selected)||0};
     const message=$('#coverMessage'),draft=form.coverDraft;
     form.dataset.saving='1';form.inert=true;submit.disabled=true;
     try{
@@ -1347,7 +1358,8 @@
       let newBooks=state.books.slice();
       if(existing)newBooks=newBooks.map(b=>b.id===existing.id?book:b);
       else newBooks.unshift(book);
-      if(!await persistBooks(newBooks)){message.textContent='Chưa lưu sách. Ảnh đã chọn vẫn được giữ trong biểu mẫu.';return;}
+      const visibilityOnly=existing&&['title','author','genre','description','content','cover','coverUrl'].every(k=>existing[k]===book[k])&&book.visibility!==(existing.visibility??'public');
+      if(!await (visibilityOnly?changeBookVisibility(book.id,book.visibility):persistBooks(newBooks))){message.textContent='Chưa lưu sách. Ảnh đã chọn vẫn được giữ trong biểu mẫu.';return;}
       delete form.dataset.saving;
       closeModal();renderLibrary();toast(existing?'Đã lưu thay đổi!':'Đã tạo cuốn sách mới!');
       if(existing&&existing.content===book.content){
@@ -1383,7 +1395,7 @@
     try {
       const data=JSON.parse(await file.text());const raw=Array.isArray(data)?data:data.books;
       if(!Array.isArray(raw)||!raw.every(x=>x&&typeof x.title==='string'&&typeof x.content==='string'))throw Error('bad');
-      const books=raw.slice(0,500).map((b,i)=>({id:String(b.id||('import-'+Date.now()+'-'+i)),title:b.title.slice(0,120),author:String(b.author||'Khuyết danh').slice(0,100),genre:String(b.genre||'Sách').slice(0,50),description:String(b.description||'').slice(0,220),cover:Math.min(5,Math.max(0,Number(b.cover)||0)),...(validCover(b.coverUrl)?{coverUrl:b.coverUrl}:{}),content:b.content})).map(normalizeBook);
+      const books=raw.slice(0,500).map((b,i)=>({id:String(b.id||('import-'+Date.now()+'-'+i)),title:b.title.slice(0,120),author:String(b.author||'Khuyết danh').slice(0,100),genre:String(b.genre||'Sách').slice(0,50),description:String(b.description||'').slice(0,220),cover:Math.min(5,Math.max(0,Number(b.cover)||0)),...(validCover(b.coverUrl)?{coverUrl:b.coverUrl}:{}),...(b.visibility===undefined?{}:{visibility:b.visibility==='public'?'public':'private'}),content:b.content})).map(normalizeBook);
       if(!confirm(`Nhập ${books.length} cuốn sách và thay thế thư viện hiện tại? Hãy xuất bản sao trước nếu cần.`))return;
       if(!await persistBooks(books))return;
       state.progress={};for(const id of Object.keys(readerAnchors))delete readerAnchors[id];try{localStorage.setItem(readerAnchorKey,JSON.stringify(readerAnchors));}catch{}save(KEYS.progress,{});state.currentId=null;closeModal();showLibrary();toast(`Đã nhập ${books.length} cuốn sách.`);
@@ -1454,7 +1466,7 @@
         try { const r=await fetch('/api/logout',{method:'POST',credentials:'same-origin'});if(!r.ok)throw Error(); }
         catch {toast('Không thể đăng xuất trên máy chủ.');return;}
       }
-      state.admin=false;closeModal();clearGeminiAudio();updateGeminiPanel();renderLibrary();$('#editCurrent').hidden=true;toast('Đã đăng xuất.');
+      state.admin=false;state.books=[];readerPrefetch=null;closeModal();if(sheet.open)sheet.close();showLibrary();location.reload();
     }
     if(target.id==='deleteBook'&&state.editingId)deleteBook(state.editingId);
   });
@@ -1587,8 +1599,8 @@ let readerPrefetch=null;
 const readerModules=()=>Promise.all([import('/readalong-core.js'),import('/readalong-local.js')]);
 async function readerRequest(book,fresh=false){
   const [,local]=await readerModules();const hash=await local.contentHash(book.content);
-  const url='/api/audio?bookId='+encodeURIComponent(book.id)+'&reader=1&hash='+hash+(fresh?'&fresh=1':'');
-  if(fresh){const r=await fetch(url,{credentials:'omit',cache:'no-store'});const data=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(data.error||'Không tải được dữ liệu đọc'),{status:r.status});return data;}
+  const url='/api/audio?bookId='+encodeURIComponent(book.id)+'&reader=1&visibility=1&hash='+hash+(fresh?'&fresh=1':'');
+  if(fresh){const r=await fetch(url,{credentials:'same-origin',cache:'no-store'});const data=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(data.error||'Không tải được dữ liệu đọc'),{status:r.status});return data;}
   const key='audio:'+book.id,cache=window.mocThuPublicCache,cached=await cache.get(key);
   const valid=d=>typeof d?.cacheVersion==='string'&&Array.isArray(d.parts)&&d.readAlong?.hash===hash;
   return cache.load(key,url,'cacheVersion',cached,valid);
@@ -1600,7 +1612,7 @@ function prefetchReader(book){
 }
 async function getReaderInfo(book){
   let entry=readerPrefetch;readerPrefetch=null;
-  if(entry?.id===book.id&&entry.content===book.content&&entry.fresh===state.admin&&Date.now()-entry.at<15000){const result=await entry.promise;if(result.data)return result.data;}
+  if(state.admin&&entry?.id===book.id&&entry.content===book.content&&entry.fresh===state.admin&&Date.now()-entry.at<15000){const result=await entry.promise;if(result.data)return result.data;}
   try{return await readerRequest(book,state.admin);}catch(e){
     // Never use a current audio for a stale book version.
     if(e.status===409||e.status===404)throw e;
@@ -1728,6 +1740,7 @@ $('#abRate').value=localStorage.getItem('mocthu-audio-rate')||'1';
 $('#abRate').addEventListener('change',e=>{abAudio.playbackRate=Number(e.target.value)||1;localStorage.setItem('mocthu-audio-rate',e.target.value);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveAudioPosition(true);});
 window.addEventListener('pagehide',()=>saveAudioPosition(true));
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 async function abRefresh(){
   if(!ab.bookId)return;
   if(ab.mode==='chapters'){await loadChapterCatalog(ab.bookId,true);return;}
@@ -1963,7 +1976,7 @@ const chapterPositionKey=id=>'mocthu-chapter-position-v1-'+id;
 async function loadChapterCatalog(bookId,fresh=false){
   const book=bookById(bookId);if(!book)throw Error('Sách không tồn tại.');
   const [,local]=await readerModules(),hash=await local.contentHash(book.content);
-  const url='/api/audio?chapters=1&bookId='+encodeURIComponent(bookId)+'&hash='+hash+(fresh?'&fresh=1':'');
+  const url='/api/audio?chapters=1&visibility=1&bookId='+encodeURIComponent(bookId)+'&hash='+hash+(fresh?'&fresh=1':'');
   const data=await abGet(url);if(data.hash!==hash||!Array.isArray(data.chapters))throw Error('Danh sách chương không khớp sách.');
   if(ab.bookId===bookId){ab.chapterCatalog=data;if(state.admin){const select=$('#chapterUploadSelect'),old=select.value;select.replaceChildren(...data.chapters.filter(c=>!c.legacy).map(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.label+' — '+(c.status==='ready'?(c.sync==='ready'?'đã đồng bộ':'có audio, chưa sync'):c.status==='stale'?'nội dung đã đổi':'chưa có audio');return o;}));if(data.chapters.some(c=>c.id===old))select.value=old;$('#chapterLayout').value=data.layout||'separate';$('#chapterLayout').querySelector('[value=hybrid]').disabled=!data.legacyAvailable&&data.layout!=='hybrid';$('#chapterLayout').disabled=!!data.enabled;$('#chapterLayoutSave').disabled=!!data.enabled;$('#chapterStatusList').replaceChildren(...data.chapters.map(c=>{const p=document.createElement('div');p.textContent=c.label+' — '+(c.status==='ready'?(c.sync==='ready'?'Đã đồng bộ':'Có audio · chưa sync'):c.status==='stale'?'Nội dung đã đổi':'Chưa có audio');return p;}));$('#chapterModeToggle').textContent=data.enabled?'Về audio toàn sách':'Bật audio từng chương';$('#chapterAdminStatus').textContent=data.chapters.length?'Audio: '+data.chapters.filter(c=>c.url).length+'/'+data.chapters.length+' file. '+(data.legacyAvailable?'Có thể nối: '+data.legacyAvailable.label+'.':''):(data.layout==='hybrid'?'Audio dài/Read Along không còn khớp phần đầu sách. Chuyển về audio toàn sách để bảo toàn dữ liệu.':'Không tìm được chương hoặc tiêu đề chương bị trùng.');}}
   return data;
@@ -1971,7 +1984,7 @@ async function loadChapterCatalog(bookId,fresh=false){
 // Validate against the destination clip, never the duration of the currently playing file.
 async function readChapterTiming(clip){
     const [core]=await readerModules();
-    const url=clip.legacy?'/api/audio?legacyPrefix=1&bookId='+encodeURIComponent(clip.parentId)+'&clipId='+encodeURIComponent(clip.id)+'&hash='+clip.hash:'/api/audio?reader=1&bookId='+encodeURIComponent(clip.id)+'&hash='+clip.hash;
+    const url=clip.legacy?'/api/audio?legacyPrefix=1&bookId='+encodeURIComponent(clip.parentId)+'&clipId='+encodeURIComponent(clip.id)+'&hash='+clip.hash:'/api/audio?reader=1&visibility=1&bookId='+encodeURIComponent(clip.id)+'&hash='+clip.hash;
     const key='audio:'+clip.id,cache=window.mocThuPublicCache,valid=d=>typeof d?.cacheVersion==='string'&&d.parts?.[0]?.url===clip.url&&d.readAlong?.hash===clip.hash;
     const info=clip.legacy||state.admin?await abGet(url+'&fresh=1'):await cache.load(key,url,'cacheVersion',await cache.get(key),valid);
     const m=info.readAlong;
@@ -2125,9 +2138,11 @@ function details(b){
   panel('Chi tiết sách','<div class="bookInfo">'+coverHTML(b)+'<h2>'+escapeHTML(b.title)+'</h2><small>'+escapeHTML([b.author,b.genre].filter(Boolean).join(' · '))+'</small><div class="actions"><button class="forestBtn" id="readNow">'+icon('book')+'Đọc sách</button><button class="forestBtn" id="listenNow">'+icon('phones')+'Nghe sách</button></div><p>'+escapeHTML(b.description)+'</p></div>'+
     (chapters.length?'<h3>Mục lục</h3>':'')+chapters.map((c,i)=>'<button class="entry" data-n="'+i+'">'+escapeHTML(c.label)+'</button>').join(''),'bookDetails');
   if(state.admin){
-    const edit=document.createElement('button');edit.className='entry';edit.id='editBookDetails';edit.textContent='Chỉnh sửa sách và ảnh bìa';
+    const edit=document.createElement('button');edit.className='entry';edit.id='editBookDetails';edit.textContent='Chỉnh sửa sách, bìa và quyền hiển thị';
     edit.onclick=()=>{sheet.close();editorModal(b.id);};
     $('#sheet .bookInfo').after(edit);
+    const visibility=document.createElement('button');visibility.className='entry';visibility.textContent=b.visibility==='private'?'🔒 Riêng tư · Chuyển thành công khai':'🌐 Công khai · Chuyển thành riêng tư';
+    visibility.onclick=async()=>{const current=bookById(b.id);if(!state.admin||!current)return;const next=current.visibility==='private'?'public':'private';if(!confirm(next==='private'?'Ẩn sách khỏi khách? Các link Blob công khai đã biết vẫn có thể mở.':'Công khai nội dung sách và audiobook?'))return;visibility.disabled=true;try{if(await changeBookVisibility(current.id,next)){renderLibrary();details(bookById(current.id));toast(next==='private'?'Đã đặt sách riêng tư.':'Đã công khai sách.');}}finally{visibility.disabled=false;}};edit.after(visibility);
   }
   $('#readNow').onclick=()=>readAt(b);$('#listenNow').onclick=()=>listenBook(b);
   $$('#sheet [data-n]').forEach(e=>e.onclick=()=>readAt(b,+e.dataset.n));

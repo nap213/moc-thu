@@ -5,7 +5,7 @@ import {ensureAudioTables,fetchBook,hashBook,cleanBookId} from '../lib/audio.js'
 import {SYNC_VERSION} from '../public/readalong-core.js';
 import {decodeStudio,convertStudio} from '../lib/studio-sync.js';
 async function snapshot(sql,id){
-  const book=await fetchBook(sql,id);if(!book)return null;
+  const book=await fetchBook(sql,id,true);if(!book)return null;
   const a=(await sql`SELECT mode,status,uploaded_url FROM mocthu_audio_assets WHERE book_id=${id}`)[0];
   return {bookId:id,title:book.title,content:book.content,contentHash:hashBook(book),audioUrl:a?.mode==='uploaded'&&a.status==='ready'?a.uploaded_url:null};
 }

@@ -1,5 +1,5 @@
-import { respond, sameOrigin } from '../lib/shared.js';
-import { audioSQL, ensureAudioTables, cleanBookId } from '../lib/audio.js';
+import { respond, sameOrigin, isAdmin } from '../lib/shared.js';
+import { audioSQL, ensureAudioTables, cleanBookId, fetchBook } from '../lib/audio.js';
 import {missingRelation} from '../lib/reader-fast.js';
 import {isChapterId} from '../lib/chapters.js';
 async function ensureChapterProgress(sql){await sql`CREATE TABLE IF NOT EXISTS mocthu_chapter_progress (book_id TEXT NOT NULL, device_id TEXT NOT NULL, chapter_id TEXT NOT NULL, audio_url TEXT NOT NULL, seconds DOUBLE PRECISION NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(book_id,device_id))`;}
@@ -12,6 +12,7 @@ export default async function handler(req,res){
   if(!cleanBookId(bookId)||!validDevice(deviceId))return respond(res,400,{error:'Mã sách/thiết bị không hợp lệ'});
   try{
     const sql=audioSQL();
+    if(!await fetchBook(sql,bookId,isAdmin(req)))return respond(res,404,{error:'Không tìm thấy sách.'});
     if(q.chapter==='1'){
       if(req.method==='GET'){
         let rows;const read=()=>sql`SELECT chapter_id AS "chapterId",audio_url AS "audioUrl",seconds FROM mocthu_chapter_progress WHERE book_id=${bookId} AND device_id=${deviceId}`;

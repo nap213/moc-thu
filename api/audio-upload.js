@@ -15,7 +15,7 @@ export default async function handler(req,res){
         let info;try{info=JSON.parse(clientPayload||'{}');}catch{throw new Error('Thông tin upload sai');}
         if(!cleanBookId(info.bookId)||!isUploadedPath(info.bookId,pathname))throw new Error('Đường dẫn upload sai');
         const sql=audioSQL();await booksTable();
-        if(!await fetchBook(sql,info.bookId))throw new Error('Sách không tồn tại');
+        if(!await fetchBook(sql,info.bookId,true))throw new Error('Sách không tồn tại');
         return {allowedContentTypes:AUDIO_TYPES,maximumSizeInBytes:MAX_AUDIO_BYTES,addRandomSuffix:true,
           tokenPayload:JSON.stringify({bookId:info.bookId})};
       },

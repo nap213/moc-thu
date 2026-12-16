@@ -54,9 +54,9 @@ export default async function handler(req,res){
     const data=req.method==='POST'?(typeof req.body==='string'?JSON.parse(req.body):req.body)||{}:req.query||{};
     const bookId=data.bookId;
     if(!cleanBookId(bookId))return respond(res,400,{error:'Mã sách không hợp lệ.'});
-    const sql=audioSQL();
+    const sql=audioSQL(),admin=isAdmin(req);
     if(req.method==='GET'&&data.legacyPrefix==='1'){
-      const book=await fetchBook(sql,bookId);if(!book||isChapterId(bookId))return respond(res,404,{error:'Không tìm thấy sách.'});
+      const book=await fetchBook(sql,bookId,admin);if(!book||isChapterId(bookId))return respond(res,404,{error:'Không tìm thấy sách.'});
       const catalog=await chapterCatalog(sql,book),clip=catalog.chapters.find(c=>c.legacy&&c.hash===data.hash&&c.id===data.clipId);
       if(!catalog.enabled||!clip)return respond(res,409,{error:'Audio dài không còn khớp phần đầu sách.'});
       const job=(await sql`SELECT * FROM mocthu_sync_jobs WHERE job_id=${clip.jobId} AND book_id=${bookId} AND audio_url=${clip.url} AND content_hash=${clip.hash} AND status='ready' AND version=1`)[0];
@@ -68,13 +68,13 @@ export default async function handler(req,res){
       return respond(res,200,bundle);
     }
     if(req.method==='GET'&&data.chapters==='1'){
-      const book=await fetchBook(sql,bookId);if(!book||isChapterId(bookId))return respond(res,404,{error:'Không tìm thấy sách.'});
+      const book=await fetchBook(sql,bookId,admin);if(!book||isChapterId(bookId))return respond(res,404,{error:'Không tìm thấy sách.'});
       let catalog;try{catalog=await chapterCatalog(sql,book);}catch(e){if(!missingRelation(e))throw e;await ensureAudioTables(sql);await ensureSyncTables(sql);catalog=await chapterCatalog(sql,book);}
       if(data.hash&&data.hash!==catalog.hash)return respond(res,409,{error:'Sách vừa thay đổi.'});
       return respond(res,200,catalog,publicHeaders(data));
     }
     if(req.method==='GET'&&data.reader==='1'&&isChapterId(bookId)){
-      const book=await fetchBook(sql,bookId);if(!book)return respond(res,404,{error:'Chương không tồn tại.'});
+      const book=await fetchBook(sql,bookId,admin);if(!book)return respond(res,404,{error:'Chương không tồn tại.'});
       const hash=hashBook(book);if(data.hash!==hash)return respond(res,409,{error:'Chương vừa thay đổi.'});
       const read=async()=> (await sql`SELECT to_jsonb(a) AS asset,to_jsonb(j) AS job,CASE WHEN ${data.version!=='1'}::boolean AND j.aligned_count<=${BUNDLE_LIMIT} THEN (SELECT jsonb_agg(c.rows ORDER BY c.part) FROM mocthu_sync_chunks c WHERE c.job_id=j.job_id) ELSE NULL END AS chunks FROM mocthu_audio_assets a LEFT JOIN LATERAL (SELECT * FROM mocthu_sync_jobs WHERE book_id=a.book_id AND audio_url=a.uploaded_url AND content_hash=${hash} AND status='ready' AND version=1 ORDER BY published_at DESC,job_id DESC LIMIT 1) j ON TRUE WHERE a.book_id=${bookId} AND a.content_hash=${hash}`)[0];
       let row;try{row=await read();}catch(e){if(!missingRelation(e))throw e;await ensureAudioTables(sql);await ensureSyncTables(sql);row=await read();}
@@ -84,14 +84,14 @@ export default async function handler(req,res){
     if(req.method==='GET'&&data.reader==='1'){
       if(typeof data.hash!=='string'||!/^([a-f0-9]{64})$/.test(data.hash))return respond(res,400,{error:'Phiên bản sách không hợp lệ.'});
       let bundle;
-      try{bundle=await readerSnapshot(sql,bookId,data.hash,data.version!=='1');}catch(e){if(!missingRelation(e))throw e;await booksTable();await ensureAudioTables(sql);await ensureSyncTables(sql);bundle=await readerSnapshot(sql,bookId,data.hash,data.version!=='1');}
+      try{bundle=await readerSnapshot(sql,bookId,data.hash,data.version!=='1',admin);}catch(e){if(!missingRelation(e))throw e;await booksTable();await ensureAudioTables(sql);await ensureSyncTables(sql);bundle=await readerSnapshot(sql,bookId,data.hash,data.version!=='1',admin);}
       if(!bundle)return respond(res,404,{error:'Không tìm thấy cuốn sách.'});
       if(bundle.status==='book-changed')return respond(res,409,{error:'Sách vừa thay đổi. Hãy tải lại thư viện.'});
       const cacheVersion=readerCacheVersion(bundle);
       return respond(res,200,data.version==='1'?{cacheVersion}:{...bundle,cacheVersion},publicHeaders(data));
     }
     await booksTable(); await ensureAudioTables(sql);
-    const book=await fetchBook(sql,bookId);
+    const book=await fetchBook(sql,bookId,admin);
     if(!book)return respond(res,404,{error:'Không tìm thấy cuốn sách.'});
     if(req.method==='GET')return respond(res,200,await currentAudio(sql,bookId,book));
     const action=data.action;

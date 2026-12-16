@@ -11,7 +11,7 @@ export default async function handler(req,res){
     const d=req.method==='POST'?(typeof req.body==='string'?JSON.parse(req.body):req.body)||{}:req.query||{};
     if(!cleanBookId(d.bookId))return respond(res,400,{error:'Mã sách không hợp lệ.'});
     const id=d.bookId,sql=audioSQL();await booksTable();await ensureAudioTables(sql);
-    const book=await fetchBook(sql,id);if(!book)return respond(res,404,{error:'Không tìm thấy sách.'});
+    const book=await fetchBook(sql,id,isAdmin(req));if(!book)return respond(res,404,{error:'Không tìm thấy sách.'});
     const hash=hashBook(book),tokenCount=wordsOf(book.content).length;
     const asset=(await sql`SELECT mode,uploaded_url FROM mocthu_audio_assets WHERE book_id=${id}`)[0];
     if(asset?.mode!=='uploaded'||!asset.uploaded_url)return respond(res,req.method==='GET'?200:409,{status:'missing',error:'Chỉ hỗ trợ audiobook MP3/WAV đã upload.'});
