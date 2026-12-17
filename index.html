@@ -408,7 +408,7 @@
     }
 
   </style>
-<link rel="stylesheet" href="/forest.css?v=240b3r6-audio-edge">
+<link rel="stylesheet" href="/forest.css?v=240b3r7-illustrations">
 </head>
 <body>
   <header class="site-header" id="siteHeader">
@@ -983,7 +983,7 @@
     ttsStop('Nhấn Nghe để đọc từ trang hiện tại.');
     const book=bookById(id); if (!book) return;
     save('mocthu-last-book',id);$('#readerView').classList.remove('quiet');
-    state.currentId=id; state.flipping=false;state.pages=[];state.chapterAnchor=null;state.chapterContent=null;state.chapters=[];state.chapterOffsets=[];
+    state.currentId=id; state.flipping=false;state.pages=[];state.chapterAnchor=null;state.chapterContent=null;state.chapters=[];state.chapterOffsets=[];state.illustrations=[];
     $('#libraryView').hidden=true; $('#readerView').hidden=false; $('#siteFooter').hidden=true; document.body.classList.add('reader-open');
     $('#libraryNav').classList.remove('active'); $('#continueNav').classList.add('active');
     $('#readerBookTitle').textContent=book.title; $('#readerBookAuthor').textContent=book.author||'Khuyết danh';$('#focusDockTitle').textContent=book.title;
@@ -991,6 +991,7 @@
     setImmersive(!isMobile()&&!!state.prefs.immersive,{layout:false,savePref:false});
     requestAnimationFrame(()=>{ repaginate(true); window.scrollTo({top:0,behavior:'instant'}); });
     loadAudiobook(id);
+    refreshIllustrations(id);
     // Recalculate pages after Literata has loaded, preventing clipped text.
     if (document.fonts?.load) {
       document.fonts.load('400 17px Literata').then(()=>{
@@ -1062,41 +1063,63 @@
     el.replaceChildren(...paras.map(t=>{const p=document.createElement('p');p.className=readerParagraphClass(t);p.textContent=t;return p;}));
     return el.scrollHeight<=maxHeight;
   }
-  function paginate(content) {
+  function paginate(content,illustrations=null) {
     const target=$('#leftPaper .paper-text'), style=getComputedStyle(target);
     const width=Math.max(1,target.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight));
     const maxHeight=Math.max(1,Math.floor(target.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)));
     const fontSize=parseFloat(style.fontSize)||state.prefs.font;
     const measure=$('#measureText'); measure.style.lineHeight=style.lineHeight;measure.style.fontFamily=style.fontFamily;measure.style.fontWeight=style.fontWeight;
-    let pages=[], current=[];
-    const emit=()=>{while(current.length&&!current.at(-1))current.pop();if(current.some(Boolean))pages.push(current);current=[];};
+    // Pages remain arrays of text only; visual metadata is stored separately by page index.
+    let pages=[], current=[], word=0, activeImage=null;
+    const frames=new Map();
+    const fit=paras=>fits(paras,width,maxHeight-(activeImage?.frame.reserve||0),fontSize);
+    const emit=()=>{
+      while(current.length&&!current.at(-1))current.pop();
+      if(current.some(Boolean)){if(activeImage)frames.set(pages.length,activeImage);pages.push(current);}
+      current=[];activeImage=null;
+    };
     for(const para of normalizeParagraphs(content)) {
-      if(!para){if(current.length&&fits([...current,''],width,maxHeight,fontSize))current.push('');continue;}
-      if(fits([...current,para],width,maxHeight,fontSize)){current.push(para);continue;}
-      // Keep normal source lines intact where possible. Long paragraphs may span pages.
-      if(fits([para],width,maxHeight,fontSize)){emit();current.push(para);continue;}
+      if(!para){if(current.length&&fit([...current,'']))current.push('');continue;}
+      const item=illustrations?.get(word);
+      word+=(para.match(/\S+/gu)||[]).length;
+      if(item&&state.illustrationCore){
+        const frame=state.illustrationCore.illustrationFrame(width,maxHeight,fontSize,item.caption);
+        // On exceptionally short viewports omit the image rather than clip text.
+        if(frame&&fits([chapterHeading(para)?para:para.match(/\S+/u)[0]],width,maxHeight-frame.reserve,fontSize)){
+          emit();activeImage={...item,frame};
+        }
+      }
+      if(fit([...current,para])){current.push(para);continue;}
+      // The first paragraph on an illustrated page may split even if it would fit alone without the image.
+      if((!activeImage||current.length)&&fits([para],width,maxHeight,fontSize)){emit();current.push(para);continue;}
       if(chapterHeading(para)){emit();current.push(para);emit();continue;}
       let words=para.match(/\S+/gu)||[];
       while(words.length){
         let lo=1,hi=words.length,best=0;
         while(lo<=hi){const mid=Math.floor((lo+hi)/2),text=words.slice(0,mid).join(' ');
-          if(fits([...current,text],width,maxHeight,fontSize)){best=mid;lo=mid+1;}else hi=mid-1;}
+          if(fit([...current,text])){best=mid;lo=mid+1;}else hi=mid-1;}
         if(!best&&current.length){emit();continue;}
         best=Math.max(1,best);
         current.push(words.slice(0,best).join(' '));words=words.slice(best);
         if(words.length)emit();
       }
     }
-    emit();return pages.length?pages:[['Cuốn sách này chưa có nội dung.']];
+    emit();if(!pages.length)pages=[['Cuốn sách này chưa có nội dung.']];
+    Object.defineProperty(pages,'illustrations',{value:frames});return pages;
+  }
+  function pageIllustrationHTML(number){
+    const item=state.pages?.illustrations?.get(number);if(!item)return '';
+    const caption=escapeHTML(item.caption),src=escapeHTML(illustrationURL(state.currentId,item.id,item.updatedAt));
+    return `<figure class="page-illustration" style="--illustration-w:${item.frame.width}px;--illustration-h:${item.frame.height}px"><button type="button" data-illustration="${escapeHTML(item.id)}" aria-label="Xem ảnh minh họa${caption?' — '+caption:''}"><img src="${src}" alt="${caption||'Ảnh minh họa'}" width="1200" height="900" decoding="async" draggable="false"></button>${caption?`<figcaption title="${caption}">${caption}</figcaption>`:''}</figure>`;
   }
   function paperHTML(paragraphs,number,side) {
     const b=bookById(state.currentId);
     const content=(paragraphs||[]).map(readerParagraphHTML).join('')||'<p class="empty-page">Hết.</p>';
-    return `<div class="paper paper-${side}"><div class="paper-running"><span>${escapeHTML(b?.title||'')}</span><span>✧</span></div><div class="paper-text">${content}</div><div class="paper-number">${number<state.pages.length?number+1:''}</div></div>`;
+    return `<div class="paper paper-${side}"><div class="paper-running"><span>${escapeHTML(b?.title||'')}</span><span>✧</span></div><div class="paper-text">${pageIllustrationHTML(number)}${content}</div><div class="paper-number">${number<state.pages.length?number+1:''}</div></div>`;
   }
   function fillPaper(root, idx, side) {
     const p=state.pages[idx]||[]; root.className='paper paper-'+side;
-    root.innerHTML=`<div class="paper-running"><span>${escapeHTML(bookById(state.currentId)?.title||'')}</span><span>✧</span></div><div class="paper-text">${p.length?p.map(readerParagraphHTML).join(''):'<p class="empty-page">Hết.</p>'}</div><div class="paper-number">${idx<state.pages.length?idx+1:''}</div>`;
+    root.innerHTML=`<div class="paper-running"><span>${escapeHTML(bookById(state.currentId)?.title||'')}</span><span>✧</span></div><div class="paper-text">${pageIllustrationHTML(idx)}${p.length?p.map(readerParagraphHTML).join(''):'<p class="empty-page">Hết.</p>'}</div><div class="paper-number">${idx<state.pages.length?idx+1:''}</div>`;
   }
   function normalizeIndex(index) { const max=Math.max(0,state.pages.length-1); return Math.floor(Math.max(0,Math.min(max,index))/step())*step(); }
   function renderSpread() {
@@ -1175,7 +1198,8 @@
     if(state.chapterContent!==b.content){state.chapterContent=b.content;state.chapters=chapterAnchors(b.content);state.chapterAnchor=null;}
     if(restore&&anchor!==null&&state.chapters.some(c=>c.word===anchor))state.chapterAnchor=anchor;
     const targetAnchor=!restore&&Number.isSafeInteger(state.chapterAnchor)?state.chapterAnchor:anchor;
-    state.pages=paginate(b.content);state.chapterOffsets=chapterPageOffsets(state.pages);
+    const images=state.prefs.illustrations!==false&&state.illustrationCore&&state.illustrations?.length?state.illustrationCore.resolveIllustrations(b.content,state.illustrations).anchored:null;
+    state.pages=paginate(b.content,images);state.chapterOffsets=chapterPageOffsets(state.pages);
     let dest=oldPage;
     if(targetAnchor!==null){const target=chapterPageAt(state.chapterOffsets,targetAnchor);dest=target>=0?target:oldPage;}
     state.pageIndex=normalizeIndex(dest);renderSpread();
@@ -2128,6 +2152,115 @@ function panel(title,html,kind=''){
 }
 sheet.onclick=e=>{if(e.target===sheet&&e.clientY<sheet.getBoundingClientRect().top)sheet.close();};
 sheet.onclose=()=>{if(sheet.open)return;sheet.replaceChildren();sheet.className='';syncBrowserTheme(!$('#readerView').hidden);};
+// Images live outside book text and audio metadata. The server rechecks access for every request.
+const illustrationURL=(bookId,id,version)=>'/api/illustrations?bookId='+encodeURIComponent(bookId)+(id?'&id='+encodeURIComponent(id)+(version?'&v='+encodeURIComponent(version):''):'');
+let illustrationEpoch=0, illustrationPanelEpoch=0;
+const illustrationModule=()=>import('/illustrations-core.js');
+async function getIllustrations(id){
+  const r=await fetch(illustrationURL(id),{credentials:'same-origin',cache:'no-store'});
+  const d=await r.json();if(!r.ok||!Array.isArray(d.items))throw Error(d.error||'Không tải được ảnh minh họa.');return d.items;
+}
+async function refreshIllustrations(id){
+  const seq=++illustrationEpoch;
+  try{
+    const [core,items]=await Promise.all([illustrationModule(),getIllustrations(id)]);
+    const apply=()=>{
+      if(seq!==illustrationEpoch||state.currentId!==id||$('#readerView').hidden)return;
+      if(state.flipping){requestAnimationFrame(apply);return;}
+      const changed=JSON.stringify(state.illustrations||[])!==JSON.stringify(items);
+      state.illustrationCore=core;state.illustrations=items;
+      if(changed&&state.prefs.illustrations!==false&&state.pages.length){repaginate(false);}
+    };apply();
+  }catch(e){if(seq===illustrationEpoch)console.warn('Mộc Thư: '+e.message);}
+}
+async function prepareIllustration(file){
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>20*1024*1024)throw Error('Chọn JPG, PNG hoặc WebP tối đa 20 MB.');
+  const url=URL.createObjectURL(file);
+  try{
+    const image=new Image();image.src=url;await image.decode();
+    const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=900;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#e8e1d2';ctx.fillRect(0,0,1200,900);
+    const scale=Math.max(1200/image.naturalWidth,900/image.naturalHeight),w=image.naturalWidth*scale,h=image.naturalHeight*scale;
+    ctx.drawImage(image,(1200-w)/2,(900-h)/2,w,h);
+    for(const quality of [.88,.78,.66,.54]){const data=canvas.toDataURL('image/jpeg',quality);if(data.startsWith('data:image/jpeg;base64,')&&data.length-23<=Math.ceil(850000/3)*4-4)return data;}
+    throw Error('Ảnh quá lớn sau khi nén. Hãy chọn ảnh khác.');
+  }finally{URL.revokeObjectURL(url);}
+}
+async function saveIllustrationRequest(data){
+  const r=await fetch('/api/illustrations',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const d=await r.json();if(!r.ok)throw Error(d.error||'Không lưu được ảnh minh họa.');return d;
+}
+async function illustrationManager(bookId,preferredWord=0,preferredId=''){
+  const b=bookById(bookId);if(!state.admin||!b)return;
+  const seq=++illustrationPanelEpoch;
+  panel('Ảnh minh họa','<p role="status">Đang tải vị trí và ảnh…</p>','illustrationManager');
+  const current=()=>seq===illustrationPanelEpoch&&sheet.open&&sheet.classList.contains('illustrationManager')&&state.admin;
+  try{
+    const [core,items]=await Promise.all([illustrationModule(),getIllustrations(bookId)]);if(!current())return;
+    const {paragraphs,anchored,unplaced}=core.resolveIllustrations(b.content,items);
+    if(!paragraphs.length)throw Error('Sách chưa có nội dung.');
+    const chapters=chapterAnchors(b.content);if(!chapters.length)chapters.push({label:'Toàn sách',word:0,end:paragraphs.at(-1).end});
+    else if(chapters[0].word>0)chapters.unshift({label:'Đầu sách',word:0,end:chapters[0].word});
+    const byId=new Map(items.map(i=>[i.id,i]));
+    panel('Ảnh minh họa','<p class="illustration-note">'+escapeHTML(b.title)+' · '+items.length+'/'+core.MAX_ILLUSTRATIONS+' ảnh. Ảnh đi cùng đoạn văn, không cố định số trang. Chọn đoạn và kiểm tra bản xem trước 4:3 trước khi lưu.</p><div id="illustrationForm"><label>Ảnh đã lưu<select id="illustrationExisting"><option value="">Thêm ảnh mới</option></select></label><label>Chương<select id="illustrationChapter"></select></label><label>Đặt ảnh trước đoạn<select id="illustrationParagraph"></select></label><div class="illustration-quote" id="illustrationQuote"></div><div class="illustration-preview"><img id="illustrationPreview" alt="Xem trước ảnh minh họa" hidden><span id="illustrationPlaceholder">4:3</span></div><label>Chọn ảnh (JPG, PNG, WebP)<input id="illustrationFile" type="file" accept="image/jpeg,image/png,image/webp"></label><small>Ảnh không đúng tỷ lệ được cắt giữa, không kéo giãn. Bản xem trước là ảnh sẽ lưu.</small><label>Chú thích (không bắt buộc)<input id="illustrationCaption" type="text" maxlength="180" placeholder="Mô tả ngắn"></label><div class="actions"><button class="forestBtn" id="illustrationSave">Lưu minh họa</button><button class="entry illustration-remove" id="illustrationRemove" hidden>Xóa minh họa</button></div><p id="illustrationStatus" role="status"></p></div>','illustrationManager');
+    const form=$('#illustrationForm'),existing=$('#illustrationExisting'),chapter=$('#illustrationChapter'),paragraph=$('#illustrationParagraph'),file=$('#illustrationFile'),caption=$('#illustrationCaption'),preview=$('#illustrationPreview'),placeholder=$('#illustrationPlaceholder'),status=$('#illustrationStatus'),saveBtn=$('#illustrationSave'),removeBtn=$('#illustrationRemove');
+    const option=(text,value)=>{const o=document.createElement('option');o.textContent=text;o.value=String(value);return o;};
+    const byWord=new Map(paragraphs.map(p=>[p.word,p]));
+    let selectedId='',prepared='',preparing=false,busy=false,decodeSeq=0;
+    const chapterIndex=word=>Math.max(0,chapters.findIndex(c=>word>=c.word&&word<c.end));
+    for(const c of chapters)chapter.append(option(c.label,chapter.options.length));
+    for(const item of items){const resolved=[...anchored.values()].find(i=>i.id===item.id);existing.append(option((resolved?'':'⚠ Cần gắn lại · ')+(item.caption||item.quote).slice(0,100),item.id));}
+    if(unplaced.length)status.textContent='Có '+unplaced.length+' ảnh cần gắn lại vị trí do nội dung đã đổi.';
+    function previewImage(src){preview.hidden=!src;placeholder.hidden=!!src;if(src)preview.src=src;else preview.removeAttribute('src');}
+    function syncButtons(){saveBtn.disabled=busy||preparing||!paragraph.value||(!selectedId&&!prepared);removeBtn.hidden=!selectedId;removeBtn.disabled=busy||preparing;}
+    function chooseSaved(id){
+      decodeSeq++;preparing=false;selectedId=id;existing.value=id;prepared='';file.value='';
+      const item=byId.get(id);caption.value=item?.caption||'';previewImage(item?illustrationURL(bookId,item.id,item.updatedAt):'');syncButtons();
+    }
+    function showParagraph(){const p=byWord.get(Number(paragraph.value));$('#illustrationQuote').textContent=p?.text||'Chọn đoạn văn.';syncButtons();}
+    function populate(word){
+      const c=chapters[Number(chapter.value)]||chapters[0];
+      paragraph.replaceChildren(...paragraphs.filter(p=>p.word>=c.word&&p.word<c.end).map(p=>option((anchored.has(p.word)?'▣ ':'')+p.text.slice(0,110),p.word)));
+      if([...paragraph.options].some(o=>Number(o.value)===word))paragraph.value=String(word);
+      showParagraph();
+    }
+    function choosePosition(word){const p=paragraphs.find(p=>p.word<=word&&word<p.end)||paragraphs[0];chapter.value=String(chapterIndex(p.word));populate(p.word);}
+    chapter.onchange=()=>{populate();if(!selectedId){const item=anchored.get(Number(paragraph.value));if(item&&!prepared)chooseSaved(item.id);}showParagraph();};
+    paragraph.onchange=()=>{if(!selectedId&&!prepared){const item=anchored.get(Number(paragraph.value));if(item)chooseSaved(item.id);}showParagraph();};
+    existing.onchange=()=>{chooseSaved(existing.value);const item=byId.get(selectedId);if(item){const resolved=[...anchored.values()].find(i=>i.id===item.id);choosePosition(resolved?.resolvedWord??item.word);if(!resolved)status.textContent='Chọn lại đúng đoạn trước khi lưu.';}else status.textContent='Chọn vị trí và ảnh mới.';};
+    choosePosition(preferredWord);
+    const initial=byId.get(preferredId)||anchored.get(Number(paragraph.value));if(initial){existing.value=initial.id;existing.onchange();}else syncButtons();
+    file.onchange=async()=>{
+      const f=file.files?.[0];if(!f)return;const job=++decodeSeq;preparing=true;status.textContent='Đang tạo ảnh 4:3…';syncButtons();
+      try{const src=await prepareIllustration(f);if(!current()||job!==decodeSeq)return;prepared=src;previewImage(src);status.textContent='Ảnh đã sẵn sàng. Kiểm tra bố cục rồi bấm Lưu.';}
+      catch(e){if(current()&&job===decodeSeq)status.textContent=e.message;}
+      finally{if(current()&&job===decodeSeq){preparing=false;file.value='';syncButtons();}}
+    };
+    async function submit(action){
+      if(busy||preparing||!current())return;
+      const p=byWord.get(Number(paragraph.value));if(action==='save'&&!p)return;
+      if(action==='remove'&&(!selectedId||!confirm('Xóa ảnh minh họa này? Nội dung và audiobook không bị thay đổi.')))return;
+      const occupied=p&&anchored.get(p.word);if(action==='save'&&occupied&&occupied.id!==selectedId){status.textContent='Đoạn này đã có ảnh. Hãy chọn ảnh đã lưu để thay thế.';return;}
+      busy=true;form.inert=true;syncButtons();status.textContent=action==='remove'?'Đang xóa ảnh…':'Đang lưu ảnh…';
+      try{
+        const data=action==='remove'?{bookId,action,id:selectedId}:{bookId,action,word:p.word,signature:p.signature,quote:p.quote,caption:caption.value,...(selectedId?{id:selectedId}:{}),...(prepared?{jpeg:prepared.split(',')[1]}:{})};
+        const result=await saveIllustrationRequest(data);
+        if(state.currentId===bookId&&!$('#readerView').hidden)await refreshIllustrations(bookId);
+        toast(action==='remove'?'Đã xóa minh họa.':'Đã lưu minh họa.');
+        if(current())illustrationManager(bookId,p?.word??preferredWord,action==='save'?result.id:'');
+      }catch(e){if(current())status.textContent=e.message;else toast(e.message);}
+      finally{busy=false;form.inert=false;syncButtons();}
+    }
+    saveBtn.onclick=()=>submit('save');removeBtn.onclick=()=>submit('remove');
+  }catch(e){if(current())panel('Ảnh minh họa','<p role="alert">'+escapeHTML(e.message)+'</p>','illustrationManager');}
+}
+$('#bookShell').addEventListener('click',e=>{
+  const target=e.target.closest('[data-illustration]');if(!target||state.flipping)return;
+  const item=state.illustrations?.find(i=>i.id===target.dataset.illustration);if(!item)return;
+  panel('Ảnh minh họa','<figure class="illustration-full"><img src="'+escapeHTML(illustrationURL(state.currentId,item.id,item.updatedAt))+'" alt="'+escapeHTML(item.caption||'Ảnh minh họa')+'">'+(item.caption?'<figcaption>'+escapeHTML(item.caption)+'</figcaption>':'')+'</figure>'+(state.admin?'<button class="entry" id="editViewedIllustration">Chỉnh sửa ảnh này</button>':''),'illustrationViewer');
+  if(state.admin){const id=state.currentId;$('#editViewedIllustration').onclick=()=>illustrationManager(id,item.word,item.id);}
+});
+
 function readAt(b,n){
   sheet.close();openBook(b.id);
   if(n!=null)requestAnimationFrame(()=>{if(state.currentId===b.id)jumpChapter(String(n));});
@@ -2141,6 +2274,7 @@ function details(b){
     const edit=document.createElement('button');edit.className='entry';edit.id='editBookDetails';edit.textContent='Chỉnh sửa sách, bìa và quyền hiển thị';
     edit.onclick=()=>{sheet.close();editorModal(b.id);};
     $('#sheet .bookInfo').after(edit);
+    const art=document.createElement('button');art.className='entry';art.textContent='Ảnh minh họa trong sách';art.onclick=()=>illustrationManager(b.id);edit.after(art);
     const visibility=document.createElement('button');visibility.className='entry';visibility.textContent=b.visibility==='private'?'🔒 Riêng tư · Chuyển thành công khai':'🌐 Công khai · Chuyển thành riêng tư';
     visibility.onclick=async()=>{const current=bookById(b.id);if(!state.admin||!current)return;const next=current.visibility==='private'?'public':'private';if(!confirm(next==='private'?'Ẩn sách khỏi khách? Các link Blob công khai đã biết vẫn có thể mở.':'Công khai nội dung sách và audiobook?'))return;visibility.disabled=true;try{if(await changeBookVisibility(current.id,next)){renderLibrary();details(bookById(current.id));toast(next==='private'?'Đã đặt sách riêng tư.':'Đã công khai sách.');}}finally{visibility.disabled=false;}};edit.after(visibility);
   }
@@ -2179,10 +2313,11 @@ function applyTypography(){
 }
 $('#typeMenu').onclick=()=>{
   const p=state.prefs;
-  panel('Trang đọc','<label>Kiểu chữ<select id="family"><option>Literata</option><option>Be Vietnam Pro</option></select></label><label>Cỡ chữ<input id="fontScale" type="range" min="14" max="23"></label><label>Giãn dòng<select id="leading"><option>1.55</option><option>1.8</option><option>2.05</option></select></label><label>Lề trang<select id="inset"><option value="0">Chuẩn</option><option value="8">Rộng</option><option value="16">Rất rộng</option></select></label><label>Màu giấy<select id="paperTone"><option value="light">Sáng</option><option value="sepia">Giấy ấm</option><option value="dark">Tối</option></select></label><button id="goAudio" class="entry">Sách nói và cài đặt Read Along ↓</button>');
-  $('#family').selectedIndex=+!!p.sans;$('#fontScale').value=p.font;$('#leading').value=p.leading||1.8;$('#inset').value=p.inset||0;$('#paperTone').value=p.theme;
+  panel('Trang đọc','<label>Kiểu chữ<select id="family"><option>Literata</option><option>Be Vietnam Pro</option></select></label><label>Cỡ chữ<input id="fontScale" type="range" min="14" max="23"></label><label>Giãn dòng<select id="leading"><option>1.55</option><option>1.8</option><option>2.05</option></select></label><label>Lề trang<select id="inset"><option value="0">Chuẩn</option><option value="8">Rộng</option><option value="16">Rất rộng</option></select></label><label>Màu giấy<select id="paperTone"><option value="light">Sáng</option><option value="sepia">Giấy ấm</option><option value="dark">Tối</option></select></label><label>Hiển thị ảnh minh họa<input id="showIllustrations" type="checkbox" role="switch"></label><button id="goAudio" class="entry">Sách nói và cài đặt Read Along ↓</button>'+(state.admin?'<button id="manageIllustrations" class="entry">Quản lý ảnh minh họa</button>':''));
+  $('#family').selectedIndex=+!!p.sans;$('#fontScale').value=p.font;$('#leading').value=p.leading||1.8;$('#inset').value=p.inset||0;$('#paperTone').value=p.theme;$('#showIllustrations').checked=p.illustrations!==false;
+  if(state.admin)$('#manageIllustrations').onclick=()=>illustrationManager(state.currentId,state.chapterOffsets[state.pageIndex]?.start||0);
   $$('#sheet select,#sheet input').forEach(el=>el.onchange=()=>{
-    Object.assign(p,{sans:!!$('#family').selectedIndex,font:+$('#fontScale').value,leading:+$('#leading').value,inset:+$('#inset').value,theme:$('#paperTone').value});
+    Object.assign(p,{sans:!!$('#family').selectedIndex,font:+$('#fontScale').value,leading:+$('#leading').value,inset:+$('#inset').value,theme:$('#paperTone').value,illustrations:$('#showIllustrations').checked});
     applyPrefs();repaginate(false);rememberProgress();
   });
   $('#goAudio').onclick=()=>{sheet.close();$('#abPanel').scrollIntoView({block:'start'});};
@@ -2195,7 +2330,7 @@ $('#bookShell').addEventListener('touchend',e=>{
   touchOrigin=null;if(Math.abs(dx)>58&&Math.abs(dx)>2*Math.abs(dy))turn(dx<0?1:-1);
 },{passive:true});
 $('#bookShell').addEventListener('click',e=>{
-  if(state.flipping||window.getSelection()?.toString()||($('#raSeek').checked&&e.target.closest('.ra-word')))return;
+  if(state.flipping||window.getSelection()?.toString()||e.target.closest('.page-illustration')||($('#raSeek').checked&&e.target.closest('.ra-word')))return;
   if($('#readerView').classList.contains('immersive'))setDock($('#focusDock').classList.contains('is-closed'));
   else $('#readerView').classList.toggle('quiet');
 });
